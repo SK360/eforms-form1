@@ -1,4 +1,4 @@
-# eForms Form 1 helper (suppressors, filed by a trust or by you as an individual)
+# eForms Form 1 Helper (Suppressors and SBR/SBS/AOWs filed by a trust or by you as an individual)
 
 *Made by [@sk360.3d2a on Instagram](https://www.instagram.com/sk360.3d2a/) · [u/StruggleFearless2947 on Reddit](https://www.reddit.com/user/StruggleFearless2947/). Helped you out? Give me a follow on Instagram.*
 
