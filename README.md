@@ -238,7 +238,7 @@ finished yourself (from an 80% receiver or similar) aren't yet supported; file t
    - **Manufacturer's location:** city, state/province and country as marked on the receiver
    - **Serial number:** the receiver's serial number
    - **Model:** the model number or name as engraved (e.g. M4, ST-15)
-   - **Caliber or gauge:** the one caliber or gauge the receiver is for (Type MULTI only if it's marked for multiple; the helper can't file one with multiple options as a single Form 1)
+   - **Caliber or gauge:** the one caliber or gauge you'll build in (a receiver marked MULTI: enter the caliber you'll build in, and put MULTI in the description)
    - **Barrel length:** measure from the front of the receiver to the tip of the muzzle (flash hider removed if detachable), in inches to one decimal place (e.g. 10.5)
    - **Overall length:** measure from the back of the receiver to the tip of the muzzle (flash hider removed), in inches to one decimal place
    - **Description:** optional (e.g. "PISTOL LOWER", "MULTI-CALIBER PLATFORM"). Leave it blank or type at most 100 characters.
