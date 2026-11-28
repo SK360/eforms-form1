@@ -14,7 +14,7 @@ submission.
 > types your password, SSN, emailed code or PIN.
 
 Currently supports: a trust with one or more responsible persons (U.S. citizens), or yourself as an individual
-(U.S. citizen); suppressors and SBRs/SBSs/AOWs made from an existing receiver (Form 1); on a Mac or Windows PC.
+(U.S. citizen); suppressors and SBRs/SBSs/AOWs made from an existing receiver (Form 1); on a Mac, Linux or Windows PC.
 
 **Contents:** [What it looks like](#what-it-looks-like) ·
 Getting set up: [Before you start](#before-you-start), [Get it](#get-it), [Install](#install-once),
