@@ -7,6 +7,19 @@ To update: from the next version on, the menu offers **⬆ Update to version …
 Git, `git pull` in the folder, then run `./install.sh` (Windows: `.\install.cmd`) again in case the requirements
 changed. Without Git, download the new release's ZIP and copy your `data`, `forms` and `out` folders into the new copy.
 
+## 1.7.1 (2026-11-29)
+
+### Fixed
+- **File now has a way back** ([#9](https://github.com/SK360/eforms-form1/issues/9), thanks PooreH). Choosing **File N
+  queued items** first asks "File which?": **All N queued items** (the default, so filing everything is still one
+  Enter), **Let me choose which ones…** (the tick list, when more than one is queued) or **Back**. Before, the tick
+  list was the only way out, and only Ctrl-C left it.
+- **Esc goes back in tick lists** (File, Record builds, Make CLEO packets), the same as Ctrl-C. It used to do nothing.
+
+### Tested
+- In the automatic tests on Mac, Windows and Linux (Esc with a simulated keypress). Not yet tried by hand in a
+  terminal.
+
 ## 1.7.0 (2026-11-26)
 
 ### New
