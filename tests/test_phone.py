@@ -264,3 +264,19 @@ def test_a_queued_sbr_is_listed_as_an_sbr_not_a_suppressor(served):
         detail = page.inner_text("#detailView")
         assert "SHORT BARRELED RIFLE" in detail and "Caliber/gauge 5.56" in detail and "Waiting" in detail
         assert page.locator("#sw").count() == 0
+
+
+def test_serve_prints_the_link_line_front_ends_read(configured, monkeypatch, capsys):
+    """Apps that wrap `atf.py serve` (e.g. a Mac app showing a QR code) read its "Open on your phone (same Wi-Fi): <link>" line."""
+    import threading
+    import types
+    import phone
+
+    class Stop:  # cmd_serve waits on Event() until Ctrl-C; here it returns at once
+        def wait(self, timeout=None):
+            return True
+    monkeypatch.setattr(phone, "threading", types.SimpleNamespace(Event=Stop, Thread=threading.Thread))
+    phone.cmd_serve(None)
+    out = capsys.readouterr().out
+    line = next(x for x in out.splitlines() if x.startswith("Open on your phone (same Wi-Fi): "))
+    assert "?k=" in line and line.split(": ", 1)[1].startswith("http")

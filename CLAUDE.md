@@ -61,6 +61,13 @@ plain CLI, kept for debugging/scripting:
   `_row_context()`; placeholders work in selectors too (e.g. `:has-text('{rp_race}')`). Step options: `section`
   (progress marker), `repeat` over a list setting (docs), `optional`,
   `skip_if_disabled`, `tag: ssn`, `label`/`private` on `expect`. `new_form_steps` opens a Form 1 from the home page.
+- **Presets** (`src/presets.py`, added 2026-11-29): `presets/*.yaml` tracked/shared (no personal data), `data/presets/*.yaml`
+  the user's own (same id wins). A preset = a design's `variants` (id, label, model, overall_length in inches rounded UP
+  to 0.01, `calibers` [{value, label}], first = default). `plan(preset, picks, first_serial, model_mode keep|na, rows,
+  serial_run)` -> (rows, problems), pure; callers add with `add_queued`. `presets/ex1.yaml`: lengths measured from the
+  pack's STLs (168/162 mm). A suppressor row's own `model` (an NFA_QUEUE_COLS column; "" = firearm.model) goes to
+  `_row_context` model and is stamped on 5320.23 4c; `needs_queue_cols(rows)` decides the CSV header (and needs server
+  API 5 via `nfa_server_problem`). Menu: Add > "Suppressors from a preset" (`preset_flow`).
 - **`data/suppressors.csv` = the inventory** (single source of truth; `COLS` in atf.py): caliber, serial_number,
   overall_length (per suppressor; empty = settings default, recorded at filing), status ("" queued | pending | filed |
   approved | disapproved; `SKIP` = never (re)filed without --force), application_number (from the filing confirmation),

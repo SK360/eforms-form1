@@ -1,0 +1,50 @@
+# A submission preset: the models of one suppressor design, so a batch of Form 1s can be queued from a pick list.
+# Values from the designer's EX1 Print & Assembly Guide (rev 1.0, Oct 2026) and the pack's STL files (measured:
+# 168.0 mm long with the 3/4x16 mount, 162.0 mm with the 1.5x8 FTN mount; 50 mm OD on every model).
+# Lengths are inches rounded UP to 0.01 (a longer approval covers a shorter build; see available_for_build).
+# calibers: the first is the default; value = what goes in the Form 1 / 5320.23 caliber field.
+id: ex1
+name: EX1
+designer: GrixxlyPrints
+source: EX1 Print & Assembly Guide rev 1.0 (Oct 2026)
+variants:
+  - id: 9mm-3416
+    label: 9mm EX1, 3/4x16 mount
+    model: EX1 9MM
+    overall_length: "6.62"
+    calibers:
+      - {value: "9", label: 9mm Luger}
+      - {value: "30", label: 300 Blackout}
+  - id: 9mm-ftn
+    label: 9mm EX1, 1.5x8 FTN mount
+    model: EX1 9MM FTN
+    overall_length: "6.38"
+    calibers:
+      - {value: "9", label: 9mm Luger}
+      - {value: "30", label: 300 Blackout}
+  - id: 556-3416
+    label: 5.56 EX1, 3/4x16 mount (16" barrels only)
+    model: EX1 556
+    overall_length: "6.62"
+    calibers:
+      - {value: "5.56", label: 5.56 NATO / .223 Rem}
+  - id: 556-ftn
+    label: 5.56 EX1, 1.5x8 FTN mount (16" barrels only)
+    model: EX1 556 FTN
+    overall_length: "6.38"
+    calibers:
+      - {value: "5.56", label: 5.56 NATO / .223 Rem}
+  - id: 57-22-3416
+    label: 5.7 / .22 EX1, 3/4x16 mount
+    model: EX1 5.7
+    overall_length: "6.62"
+    calibers:
+      - {value: "22", label: .22 rimfire (up to .22 WMR)}
+      - {value: "5.7", label: 5.7x28mm}
+  - id: 57-22-ftn
+    label: 5.7 / .22 EX1, 1.5x8 FTN mount
+    model: EX1 5.7 FTN
+    overall_length: "6.38"
+    calibers:
+      - {value: "22", label: .22 rimfire (up to .22 WMR)}
+      - {value: "5.7", label: 5.7x28mm}

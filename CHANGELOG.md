@@ -7,6 +7,17 @@ To update: from the next version on, the menu offers **⬆ Update to version …
 Git, `git pull` in the folder, then run `./install.sh` (Windows: `.\install.cmd`) again in case the requirements
 changed. Without Git, download the new release's ZIP and copy your `data`, `forms` and `out` folders into the new copy.
 
+## Unreleased
+
+### New
+- **Presets for published suppressor designs.** **Add suppressors** > **Suppressors from a preset**: tick the models
+  you're making and how many of each. Each model's overall length and rated calibers come from the preset, and you
+  choose its model name (e.g. EX1 9MM) or N/A for the Form 1 and 5320.23. The first preset is the EX1 (9mm, 5.56 and
+  5.7/.22, 3/4x16 or FTN mount: 6.62" and 6.38", measured from its files). Your own presets go in `data/presets/`.
+- **A suppressor can have its own model.** A row added from a preset keeps its model, which is typed into eForms
+  and stamped on 5320.23 item 4c. Rows without one use the model in Settings, as before. With an inventory server,
+  this needs server API 5 (the version that holds SBRs).
+
 ## 1.7.1 (2026-11-29)
 
 ### Fixed

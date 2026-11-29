@@ -294,7 +294,7 @@ def export_csv(conn):
     """The inventory as the app's suppressors.csv (serial order)."""
     out = io.StringIO()
     all_rows = rows(conn)
-    cols = COLS + NFA_QUEUE_COLS if any(is_nfa(r) for r in all_rows) else COLS  # as the app writes its file
+    cols = COLS + NFA_QUEUE_COLS if any(is_nfa(r) or r.get("model") for r in all_rows) else COLS  # as the app writes its file
     w = csv.DictWriter(out, fieldnames=cols, extrasaction="ignore", lineterminator="\n")
     w.writeheader()
     w.writerows(all_rows)

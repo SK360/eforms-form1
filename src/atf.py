@@ -118,6 +118,12 @@ def is_nfa_row(row):
     return bool(kind) and kind != "SILENCER"
 
 
+def needs_queue_cols(rows):
+    """Rows that need NFA_QUEUE_COLS stored: another NFA item, or a suppressor with its own model (from a preset;
+    empty = the settings model, firearm.model)."""
+    return any(is_nfa_row(r) or (r.get("model") or "").strip() for r in rows)
+
+
 def nfa_row_problems(row):
     """What a queued SBR (etc.) row still needs before it can be filed; [] = ready. Form 1 instruction K: one caliber
     or gauge (another designation goes in the description), lengths with the stock extended, the existing serial."""
@@ -214,7 +220,7 @@ def add_queued(new_rows):
     """Add queued suppressors ({serial_number, caliber, overall_length}); the caller has checked the serials are new.
     Other NFA items (is_nfa_row) carry NFA_QUEUE_COLS too (on a server: one with API NFA_SERVER_API or newer)."""
     if server_settings():
-        nfa = any(is_nfa_row(r) for r in new_rows)
+        nfa = needs_queue_cols(new_rows)  # a suppressor's own model is an NFA_QUEUE_COLS column there too
         why = nfa_server_problem() if nfa else None
         if why:
             raise ServerReadOnly(f"Not added: {why}.")
@@ -230,6 +236,9 @@ def edit_queued(serial, changes, version=None):
     if "mfr_name" in changes and "mfr_code" not in changes:
         changes = dict(changes, mfr_code="")
     if server_settings():
+        why = nfa_server_problem() if (changes.get("model") or "").strip() else None  # a suppressor's own model
+        if why:
+            raise ServerReadOnly(f"Not changed: {why}.")
         _server_op("edit_queued", {"serial": serial, "changes": changes, "version": version})
         return
     rows = load_rows()
@@ -372,7 +381,7 @@ def save_rows(rows):
     if server_settings():
         raise ServerReadOnly(SERVER_READ_ONLY)
     tmp = SUPP.with_suffix(".csv.tmp")  # write-then-rename so a crash can't leave a half-written queue
-    cols = QUEUE_COLS if any(is_nfa_row(r) for r in rows) else COLS  # suppressor-only files keep their old header
+    cols = QUEUE_COLS if needs_queue_cols(rows) else COLS  # suppressor-only files keep their old header
     with tmp.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
@@ -1312,9 +1321,12 @@ def stamp_5320(row, when, out_dir=None, person=None, cleo=False):
     out_dir.mkdir(parents=True, exist_ok=True)
     # (page, key) -- located by searching the template, so layout changes are caught
     nfa = is_nfa_row(row)
-    targets = ([(0, "4a"), (0, "4b"), (0, "4c")] if nfa else []) + [(0, "4d")] + ([] if cleo else [(0, "4e")]) \
+    own_model = not nfa and bool((row.get("model") or "").strip())  # a suppressor queued with its own model (preset)
+    targets = ([(0, "4a"), (0, "4b"), (0, "4c")] if nfa else [(0, "4c")] if own_model else []) + [(0, "4d")] + ([] if cleo else [(0, "4e")]) \
         + [(1, "date")] + ([] if person else [(0, "cleo")])
     new = {"4d": row["caliber"], "4e": row["serial_number"], "date": when}
+    if own_model:
+        new["4c"] = row["model"].strip()
     if nfa:
         new.update({"4a": row["type"].upper(), "4c": row.get("model") or "N/A",
                     "4b": "\n".join(x for x in (row.get("mfr_name", ""), row.get("mfr_address", "")) if x.strip())})
@@ -3377,6 +3389,8 @@ def _row_context(trust, item):
            "trust_doc_file": json.dumps(Path(f.get("trust_document") or "").name),
            "docs": [{"doc_path": d["path"], "doc_desc": d["description"], "doc_file": json.dumps(Path(d["path"]).name)}
                     for d in trust.get("docs") or []]}
+    if not is_nfa_row(item) and (item.get("model") or "").strip():  # a suppressor queued with its own model (preset)
+        ctx["model"] = item["model"].strip()
     if is_nfa_row(item):  # an SBR etc.: the receiver's own maker/model, typed as "not in the list" (see mapping.yaml)
         photo = item.get("photo", "").strip()
         ctx.update({"model": item["model"] or "N/A", "description": item.get("description", ""),

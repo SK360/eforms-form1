@@ -220,6 +220,12 @@ of eForms first (eForms allows one session at a time).
 - **Add suppressors**: asks how many (Enter = 1), then the (first) serial, caliber and overall length, suggesting the
   next serial and your last caliber and length. For several, it numbers them in sequence (e.g. A101 … A110) with the
   same caliber and length, shows the range to confirm, and adds nothing if any of those serials already exist.
+- **Suppressors from a preset**: for a published design with several models (for example the EX1: 9mm, 5.56 and
+  5.7/.22, each with a 3/4x16 or 1.5x8 FTN mount), tick the models you're making and say how many of each. The
+  preset fills in each model's overall length and the calibers it's rated for (you pick one when there are several).
+  Then choose whether the Form 1 and 5320.23 show the preset's model name (e.g. EX1 9MM) or N/A, and give the first
+  serial. It shows every row before adding anything. Shared presets are in `presets/`. To make your own, copy
+  `presets/ex1.yaml` into `data/presets/`; one with the same `id` replaces the shared one.
 - **Edit or remove a queued item**: fix a serial, caliber or length, or take it out of the queue. Filed and
   approved ones are your record of what was submitted, so they can't be changed here.
 

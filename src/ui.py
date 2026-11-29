@@ -597,12 +597,15 @@ def add_flow():
     """Add one suppressor, or a run of N with consecutive serials sharing a caliber and length. Or an SBR etc."""
     kind = questionary.select("What are you adding?", choices=[
         questionary.Choice("Suppressors", "silencer"),
+        questionary.Choice("Suppressors from a preset (a design's models, lengths and calibers filled in)", "preset"),
         questionary.Choice("An SBR, SBS or AOW made from an existing receiver/firearm", "nfa"),
         questionary.Choice("Back", "back")]).ask()
     if kind in (None, "back"):
         return
     if kind == "nfa":
         return add_nfa_flow()
+    if kind == "preset":
+        return preset_flow()
     rows = atf.load_rows()
     while True:
         last = rows[-1] if rows else {"serial_number": "", "caliber": ""}
@@ -645,6 +648,71 @@ def add_flow():
         con.print(f"  [green]✔[/] Added {what}, caliber {escape(cal.strip())}, {escape(length.strip())}\"")
         if not questionary.confirm("Add more?", default=False).ask():
             return
+
+
+def preset_flow():
+    """Add suppressors from a submission preset (presets/*.yaml, data/presets/*.yaml): pick the models and how many
+    of each; lengths, calibers and model names come from the preset (src/presets.py)."""
+    import presets
+    found, problems = presets.load_presets()
+    for p in problems:
+        con.print(f"  [yellow]⚠ Preset skipped: {escape(p)}[/]")
+    if not found:
+        con.print("  No presets. Shared ones are in presets/; put your own in data/presets/ (see presets/ex1.yaml).")
+        return pause()
+    pid = questionary.select("Preset:", choices=[questionary.Choice(
+        f"{v['name']}" + (f" (by {v['designer']})" if v.get("designer") else "") + (" [yours]" if v["origin"] == "yours" else ""), k)
+        for k, v in found.items()] + [questionary.Choice("Back", "back")]).ask()
+    if pid in (None, "back"):
+        return
+    preset = found[pid]
+    picked = questionary.checkbox("Which models (space to tick, Enter to continue):", choices=[
+        questionary.Choice(f"{v['label']}  ({v['overall_length']}\", model {v['model']})", v["id"]) for v in preset["variants"]],
+        validate=lambda a: bool(a) or "Tick at least one").ask()
+    if not picked:
+        return
+    picks = []
+    for vid in picked:
+        v = next(x for x in preset["variants"] if x["id"] == vid)
+        cal = v["calibers"][0]["value"]
+        if len(v["calibers"]) > 1:
+            cal = questionary.select(f"{v['label']}: caliber", choices=[
+                questionary.Choice(f"{c.get('label') or c['value']}  ({c['value']})", str(c["value"])) for c in v["calibers"]]).ask()
+            if cal is None:
+                return
+        n = questionary.text(f"{v['label']}: how many?", default="1",
+                             validate=lambda x: (x.strip().isdigit() and 1 <= int(x) <= presets.MAX_PER_PICK)
+                             or f"A number from 1 to {presets.MAX_PER_PICK}").ask()
+        if n is None:
+            return
+        picks.append({"variant": vid, "caliber": cal, "count": int(n)})
+    models = ", ".join(sorted({next(x for x in preset["variants"] if x["id"] == pk["variant"])["model"] for pk in picks}))
+    mode = questionary.select("Model on the Form 1 and 5320.23:", choices=[
+        questionary.Choice(f"Keep the preset's model names ({models})", "keep"), questionary.Choice("N/A", "na")]).ask()
+    if mode is None:
+        return
+    rows = atf.load_rows()
+    last = rows[-1]["serial_number"] if rows else ""
+    first = questionary.text("First serial number:", default=next_serial(last),
+                             validate=lambda v: bool(v.strip()) or "Enter a serial number").ask()
+    if first is None:
+        return
+    planned, probs = presets.plan(preset, picks, first, mode, rows, serial_run)
+    if probs:
+        con.print(Panel("\n".join(f"• {escape(x)}" for x in probs), title="Nothing added", border_style="red", expand=False))
+        return pause()
+    t = Table(box=box.SIMPLE_HEAD, title=f"[bold]{escape(preset['name'])}: {len(planned)} to add[/]", title_justify="left")
+    for col in ("Serial", "Caliber", "Length", "Model"):
+        t.add_column(col)
+    for r in planned:
+        t.add_row(escape(r["serial_number"]), escape(r["caliber"]), escape(r["overall_length"]) + '"', escape(r["model"]))
+    con.print(t)
+    if not questionary.confirm(f"Add these {len(planned)} to the queue?", default=True).ask():
+        return
+    atf.add_queued([{k: v for k, v in r.items() if not k.startswith("_")} for r in planned])
+    con.print(f"  [green]✔[/] Added {escape(planned[0]['serial_number'])}"
+              + (f" – {escape(planned[-1]['serial_number'])}" if len(planned) > 1 else "") + ". File them from the home screen.")
+    pause()
 
 
 NFA_KINDS = ["SHORT BARRELED RIFLE", "SHORT BARRELED SHOTGUN", "ANY OTHER WEAPON"]
