@@ -22,13 +22,7 @@ rich + questionary. Built interactively 2026-10-08/09. Personal status for a giv
   document). CI: job `test` (ATF_PYTHON, legacy path) and `install-uv` (no Python, all three OSes, keep-.venv and
   fallback steps).
   First run = setup wizard (disclaimer, trust, responsible person, CLEO, firearm defaults, files, other responsible
-  persons) -> `data/trust.yaml`. Right after the disclaimer (first run only, never from Settings; the user's rule,
-  2026-11-28): "Do you own a RareBreed product?" (`ui._rare_breed_check`, default No, needs Enter). Yes =
-  `update.remove_app()` deletes the helper's folder (program, .venv, .uv, .git, browser profile) but KEEPS data/,
-  forms/, out/, CLAUDE.local.md when they hold files (the folder itself goes only when nothing is kept), refuses a
-  folder without src/atf.py, then exits. Windows: a detached cmd script in %TEMP% (`_remove_later`) waits for the
-  python process to end (python.exe is locked while running), then deletes and removes itself. Tests only on fake
-  folders (`tests/test_rare_breed.py`; the sandbox's `update.APP` has no src/atf.py, so a slip removes nothing).
+  persons) -> `data/trust.yaml`.
 - **Normal use:** `./atf` -> Add suppressors -> File N queued. The menu stamps the 5320.23s (dated today), asks once
   per batch whether to pause for the SSN, shows one confirmation (= "I affirm" + authorization to Sign & Submit),
   opens the browser, the user logs in, then per row: open a new Form 1 (home page `#FORM53201LinkId`), fill, read back,
