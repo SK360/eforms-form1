@@ -25,7 +25,7 @@ def test_new_user_template_first_and_prefilled(sandbox, answers, screen):
     tpl = f / "signed 5320.pdf"
     shutil.copy(FIXTURE, tpl)
     checks = {}
-    answers(True, D, f"'{tpl}'",                                        # accept disclaimer; a trust (default); template, quoted
+    answers(True, False, D, f"'{tpl}'",                                 # accept disclaimer; no RareBreed product; a trust (default); template, quoted
             "Doe Family Trust", D, D, "Male", ["Asian"], D, D, "Ohio",    # name typed over a prefill; title, DOB, born in the US, birth state accepted
             D, "Pat Chief", D, D, D, D, "Clark", D,                         # CLEO: official typed, county typed, rest accepted
             D, D, D,                                                        # model, length, description: defaults
@@ -33,7 +33,7 @@ def test_new_user_template_first_and_prefilled(sandbox, answers, screen):
             str(f / "My Trust.pdf"), True, str(f / "printer.jpg"), "3d printer", False, "done", QUIT)
     ui.menu()
     out, t, seen = screen.getvalue(), saved(), answers.seen
-    assert answers.asked[2][0] == "path" and "5320.23" in answers.asked[2][1]          # template asked first (after trust/individual)
+    assert answers.asked[3][0] == "path" and "5320.23" in answers.asked[3][1]          # template asked first (after trust/individual)
     assert f"Read {len(FIXTURE_ANSWERS)} answers" in out
     assert seen["Agency / department:"] == FIXTURE_ANSWERS["cleo.department"]
     assert seen["Official's title:"] == FIXTURE_ANSWERS["cleo.title"] and seen["Agency ZIP:"] == FIXTURE_ANSWERS["cleo.address.zip"]
@@ -106,7 +106,7 @@ def test_new_individual_setup(sandbox, answers, screen):
     f = sandbox / "files"
     for name in ("prints.eft", "me.jpg"):
         (f / name).write_bytes(b"x")
-    answers(True, "individual",                                         # accept disclaimer; file as an individual
+    answers(True, False, "individual",                                  # accept disclaimer; no RareBreed product; file as an individual
             "01/02/1980", "Male", ["White"], True, "Ohio", "Ohio",      # DOB, sex, race (ticked), born in the US, birth state, residence
             *["No"] * len(atf.QUESTIONS_11), "N/A",                      # questions 11.A-11.M.1; no UPIN (typed N/A)
             "SPRINGFIELD POLICE DEPARTMENT", "Pat Chief", "CHIEF OF POLICE", "200 MAIN ST", "45502", "Springfield", "Clark", "Ohio",
@@ -115,7 +115,7 @@ def test_new_individual_setup(sandbox, answers, screen):
     out, t = screen.getvalue(), saved()
     asked = [m for _, m in answers.asked]
     assert not any("5320.23" in m or "Trust" in m or "title in the trust" in m for m in asked)   # nothing about a trust
-    assert asked[8].startswith("11.A. Do you intend to make any firearm") and "Questions 11.A-11.M" in out
+    assert asked[9].startswith("11.A. Do you intend to make any firearm") and "Questions 11.A-11.M" in out
     assert t["applicant_type"] == "individual" and set(t["individual"]["answers"].values()) == {"No"}
     assert t["individual"]["upin"] == ""                                                       # "N/A" = no UPIN
     assert t["responsible_persons"][0]["race"] == "White"                                      # one race: saved as before
@@ -127,7 +127,7 @@ def test_individual_answering_yes_is_saved_but_blocks_filing(sandbox, answers, s
     f = sandbox / "files"
     for name in ("prints.eft", "me.jpg"):
         (f / name).write_bytes(b"x")
-    answers(True, "individual", "01/02/1980", "Male", ["White"], True, "Ohio", "Ohio", "No", "No", "Yes", *["No"] * 10, "",
+    answers(True, False, "individual", "01/02/1980", "Male", ["White"], True, "Ohio", "Ohio", "No", "No", "Yes", *["No"] * 10, "",
             "SPRINGFIELD POLICE DEPARTMENT", "Pat Chief", "CHIEF OF POLICE", "200 MAIN ST", "45502", "Springfield", "Clark", "Ohio",
             D, D, D, str(f / "prints.eft"), str(f / "me.jpg"), False, QUIT)
     ui.menu()

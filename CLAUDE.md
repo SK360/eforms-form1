@@ -22,7 +22,9 @@ rich + questionary. Built interactively 2026-10-08/09. Personal status for a giv
   document). CI: job `test` (ATF_PYTHON, legacy path) and `install-uv` (no Python, all three OSes, keep-.venv and
   fallback steps).
   First run = setup wizard (disclaimer, trust, responsible person, CLEO, firearm defaults, files, other responsible
-  persons) -> `data/trust.yaml`.
+  persons) -> `data/trust.yaml`. Right after the disclaimer (first run only, never from Settings; the user's rule,
+  2026-11-29): "Do you own a RareBreed product?" (`ui._rare_breed_check`, default No, needs Enter). Yes = "SHAME" and
+  setup stops, nothing saved or deleted, so the next start asks again. (A first version deleted the helper; reverted.)
 - **Normal use:** `./atf` -> Add suppressors -> File N queued. The menu stamps the 5320.23s (dated today), asks once
   per batch whether to pause for the SSN, shows one confirmation (= "I affirm" + authorization to Sign & Submit),
   opens the browser, the user logs in, then per row: open a new Form 1 (home page `#FORM53201LinkId`), fill, read back,

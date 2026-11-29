@@ -105,7 +105,7 @@ def test_setup_born_abroad(sandbox, answers, screen):
     def country(kw):
         checks["usa"], checks["blank"] = kw["validate"]("usa"), kw["validate"]("  ")
         return "germany"
-    answers(True, "individual", "01/02/1980", "Male", ["White"], False, country, "Ohio",
+    answers(True, False, "individual", "01/02/1980", "Male", ["White"], False, country, "Ohio",
             *["No"] * len(atf.QUESTIONS_11), "",
             "SPRINGFIELD POLICE DEPARTMENT", "Pat Chief", "CHIEF OF POLICE", "200 MAIN ST", "45502", "Springfield", "Clark", "Ohio",
             D, D, D, str(f / "prints.eft"), str(f / "me.jpg"), False, QUIT)
