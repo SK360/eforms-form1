@@ -4,8 +4,9 @@ import os
 import sys
 
 import pytest
+import questionary
 
-from conftest import TICKED, add_other_rp, atf, make_individual, pick, queue, ui
+from conftest import add_other_rp, atf, make_individual, pick, queue, ui
 
 QUIT = lambda kw: "quit"  # noqa: E731
 
@@ -20,7 +21,7 @@ def test_add_then_file_two(configured, portal, answers, screen):
         return kw["default"]
     answers(pick("Add suppressors"), pick("Suppressors"), "1", serial, lambda kw: kw["default"], "6.5", True, "1", lambda kw: kw["default"], "22",
             lambda kw: (checks.setdefault("len_default", kw["default"]), kw["default"])[1], False,
-            pick("File 2 queued"), TICKED, False, True, QUIT)
+            pick("File 2 queued"), "all", False, True, QUIT)
     ui.menu()
     out, rows = screen.getvalue(), atf.load_rows()
     assert [(r["serial_number"], r["caliber"], r["status"]) for r in rows[2:]] == [("T103", "9", "filed"), ("T104", "22", "filed")]
@@ -37,7 +38,7 @@ def test_file_as_individual_from_the_menu(configured, portal, answers, screen):
     queue(("S1", "9"))
     make_individual()
     portal([("S1", "9")])
-    answers(pick("File 1 queued"), TICKED, False, True, QUIT)
+    answers(pick("File 1 queued"), "all", False, True, QUIT)
     ui.menu()
     out = screen.getvalue()
     assert "Filing as: an individual (you)" in out and "Questions 11.A-11.M.1: all No; 11.M.2: N/A" in out
@@ -51,7 +52,7 @@ def test_file_with_another_responsible_person(configured, portal, answers, scree
     queue(("S1", "9"))
     add_other_rp()
     portal([("S1", "9")])
-    answers(pick("File 1 queued"), TICKED, lambda kw: (answers.kw.setdefault("ssn", kw), False)[1], True, QUIT)
+    answers(pick("File 1 queued"), "all", lambda kw: (answers.kw.setdefault("ssn", kw), False)[1], True, QUIT)
     ui.menu()
     out = screen.getvalue()
     assert "Responsible persons: you + 1 other (Co-Trustee), each with their 5320.23 dated today" in out
@@ -75,7 +76,7 @@ def test_practice_run_never_submits(configured, portal, answers, screen):
 def test_declining_confirmation_opens_no_browser(configured, answers, screen, monkeypatch):
     queue(("S1", "9"))
     monkeypatch.setattr(atf, "_browser", lambda: (_ for _ in ()).throw(AssertionError("browser opened")))
-    answers(pick("File 1 queued"), TICKED, False, False, QUIT)
+    answers(pick("File 1 queued"), "all", False, False, QUIT)
     ui.menu()
     assert atf.load_rows()[0]["status"] == ""
     assert answers.kw["Confirm and open the browser?"]["auto_enter"] is False   # 'y' alone doesn't start it: Enter does
@@ -501,3 +502,50 @@ def test_version_on_home_and_cli(configured, answers, screen, capsys, monkeypatc
     with pytest.raises(SystemExit):
         atf.main()
     assert capsys.readouterr().out.strip() == f"eForms Form 1 helper {atf.__version__}"
+
+
+# ---------- issue #9: a way back from File ----------
+def test_file_offers_all_choose_and_back(configured, answers, screen, monkeypatch):
+    queue(("S1", "9"), ("S2", "9"))
+    monkeypatch.setattr(atf, "file_rows", lambda *a: pytest.fail("Back must not file"))
+    answers(pick("File 2 queued"), lambda kw: (answers.kw.setdefault("menu", [str(c.title) for c in kw["choices"]]), "back")[1], QUIT)
+    ui.menu()
+    assert answers.kw["menu"] == ["All 2 queued items (S1, S2)", "Let me choose which ones…", "Back"]
+    assert [r["status"] for r in atf.load_rows()] == ["", ""]
+
+
+def test_one_queued_item_has_no_choose_line(configured, answers, monkeypatch):
+    queue(("S1", "9"))
+    monkeypatch.setattr(atf, "file_rows", lambda *a: pytest.fail("Back must not file"))
+    answers(pick("File 1 queued"), lambda kw: (answers.kw.setdefault("menu", [str(c.title) for c in kw["choices"]]), "back")[1], QUIT)
+    ui.menu()
+    assert answers.kw["menu"] == ["All 1 queued item (S1)", "Back"]
+
+
+def test_choose_files_only_the_ticked_ones(configured, answers, monkeypatch):
+    queue(("S1", "9"), ("S2", "9"), ("S3", "9"))
+    filed = []
+    monkeypatch.setattr(atf, "file_rows", lambda rows, todo, opts: filed.append([rows[i]["serial_number"] for i in todo]))
+    answers(pick("File 3 queued"), "choose", lambda kw: [c.value for c in kw["choices"] if str(c.title).startswith("S2")],
+            False, True, QUIT)                                         # tick only S2; no SSN pause; confirm
+    ui.menu()
+    assert filed == [["S2"]]
+
+
+def test_esc_in_the_choose_list_goes_back(configured, answers, monkeypatch):
+    queue(("S1", "9"), ("S2", "9"))
+    monkeypatch.setattr(atf, "file_rows", lambda *a: pytest.fail("Esc must not file"))
+    answers(pick("File 2 queued"), "choose", None, QUIT)                # None = what Esc (or Ctrl-C) answers
+    ui.menu()
+    assert [r["status"] for r in atf.load_rows()] == ["", ""]
+
+
+def test_esc_answers_a_real_tick_list_with_nothing():
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+    for keys, want in (("\x1b", None), ("\x1b[B \r", ["a", "b"])):  # Esc = back; arrow keys (they start with Esc) still work
+        with create_pipe_input() as inp:
+            inp.send_text(keys)
+            q = ui._checkbox("Pick:", choices=[questionary.Choice("a", "a", checked=True), questionary.Choice("b", "b")],
+                             input=inp, output=DummyOutput())
+            assert q.ask() == want

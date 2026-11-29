@@ -497,7 +497,7 @@ def _record_builds(todo):
     if spec.strip():
         serials = atf.serials_in(spec, todo)[0]
     else:
-        serials = questionary.checkbox("Built (space to tick, Enter to continue):", choices=[
+        serials = _checkbox("Built (space to tick, Enter to continue, Esc to go back):", choices=[
             questionary.Choice(f"{r['serial_number']}  (caliber {r['caliber']}, {r['overall_length'] or '?'}\", approved {r['approved_date']})",
                                r["serial_number"]) for r in todo]).ask()
     if not serials:
@@ -762,6 +762,22 @@ def resolve_flow():
         con.print(f"  [green]✔[/] {escape(rows[i]['serial_number'])} is back in the queue")
 
 
+def _checkbox(message, choices, **kw):
+    """questionary.checkbox where Esc goes back (the answer is None, as after Ctrl-C). Issue #9: a tick list has no
+    room for a Back line, and Esc did nothing."""
+    q = questionary.checkbox(message, choices=choices, **kw)
+    keys = getattr(getattr(q, "application", None), "key_bindings", None)
+    if hasattr(keys, "add"):  # (the tests' scripted prompts have no application)
+        keys.add("escape", eager=True)(lambda event: event.app.exit(result=None))
+    return q
+
+
+def _names(rows, indices):
+    """The first few serials, as the home menu lists them."""
+    s = [rows[i]["serial_number"] for i in indices]
+    return ", ".join(s[:4]) + (", …" if len(s) > 4 else "")
+
+
 def file_flow(indices=None, force=False):
     probs = atf.settings_problems()
     if probs:
@@ -773,8 +789,20 @@ def file_flow(indices=None, force=False):
         choices = [_row_choice(rows, i) for i in queued]
         for c in choices:
             c.checked = True
-        indices = questionary.checkbox("File these (space to untick, Enter to continue):", choices=choices,
-                                       validate=lambda a: bool(a) or "Pick at least one").ask()
+        if not queued:
+            return
+        n = len(queued)
+        how = questionary.select("File which?", choices=[
+            questionary.Choice(f"All {n} queued item{'s' if n > 1 else ''} ({_names(rows, queued)})", "all")]
+            + ([questionary.Choice("Let me choose which ones…", "choose")] if n > 1 else [])
+            + [questionary.Choice("Back", "back")]).ask()
+        if how in (None, "back"):
+            return
+        if how == "all":
+            indices = queued
+        else:
+            indices = _checkbox("File these (space to untick, Enter to continue, Esc to go back):", choices=choices,
+                                validate=lambda a: bool(a) or "Pick at least one").ask()
         if not indices:
             return
     nfa_probs = [p for i in indices for p in atf.nfa_row_problems(rows[i])]
@@ -1724,8 +1752,8 @@ def cleo_packets_flow():
                            + ("" if rows[i]["serial_number"] in waiting else "  (in a packet)")) for i in filed]
     for c, i in zip(choices, filed):  # every form in no packet yet (all your batches), else the last batch again
         c.checked = rows[i]["serial_number"] in waiting if waiting else rows[i]["filed_date"] == last
-    picked = questionary.checkbox("Make a CLEO packet for these (space to tick, Enter to continue):", choices=choices,
-                                  validate=lambda a: bool(a) or "Pick at least one").ask()
+    picked = _checkbox("Make a CLEO packet for these (space to tick, Enter to continue, Esc to go back):", choices=choices,
+                       validate=lambda a: bool(a) or "Pick at least one").ask()
     if not picked:
         return
     for i in picked:

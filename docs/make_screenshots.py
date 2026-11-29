@@ -173,8 +173,7 @@ def shot_file():
     """File the 3 queued: the confirmation is one picture, the filing (replayed, no browser) the next."""
     rows = atf.load_rows()
     answered("What next?", menu_titles(rows)[0])
-    pick_all = lambda kw: [c.value for c in kw["choices"] if c.checked]  # noqa: E731
-    script(pick_all, False, True)  # all three; no SSN pause; confirm
+    script("all", False, True)  # all three; no SSN pause; confirm
 
     def replay(*a):
         cut("03-file")
@@ -401,8 +400,7 @@ def shot_individual():
     path.write_text(yaml.safe_dump(t, sort_keys=False), encoding="utf-8")
     rows = atf.load_rows()
     answered("What next?", menu_titles(rows)[0])
-    pick_all = lambda kw: [c.value for c in kw["choices"] if c.checked]  # noqa: E731
-    script(pick_all, False, True)
+    script("all", False, True)
 
     def replay(*a):
         cut("08-individual-confirm")

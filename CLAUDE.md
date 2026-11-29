@@ -454,6 +454,8 @@ plain CLI, kept for debugging/scripting:
   `tests/fixtures/fake_5320_cleo.pdf` (`make_fake_5320.py --cleo` derives it from the fake ATF copy); the `portal`
   fixture stubs `_fetch_form1_cleo` (no search page there; `state["cleo_fetches"]`).
 - questionary gotcha: `Choice(title, None)` returns the TITLE as the value; menu items use explicit string values.
+  Tick lists (`checkbox`) have no room for a Back line: use `ui._checkbox` (Esc = None, like Ctrl-C; issue #9). File
+  first asks "File which?" (All N / Let me choose which ones… / Back); test scripts answer it with "all".
 - Keep code Python 3.9-compatible (stock macOS python3): no `X | Y` types, no backslashes inside f-string expressions.
 - **Screenshot-safe menu (users share screenshots):** no trust name anywhere in `ui.py`; application numbers shown as
   last 4 digits (`short()`); `expect` steps with `private: true` (the trust name) show only matches/differs.

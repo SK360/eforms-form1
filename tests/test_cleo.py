@@ -196,7 +196,7 @@ def test_filing_from_the_menu_makes_the_packet(configured, portal, answers, scre
     state = portal([("S1", "9")])
     opened = []
     monkeypatch.setattr(ui, "open_file", opened.append)
-    answers(pick("File 1 queued"), TICKED, False, True, True, QUIT)    # ..., confirm, open the packet
+    answers(pick("File 1 queued"), "all", False, True, True, QUIT)    # ..., confirm, open the packet
     ui.menu()
     out = " ".join(screen.getvalue().split())
     assert atf.load_rows()[0]["status"] == "filed"
@@ -209,7 +209,7 @@ def test_filing_from_the_menu_makes_the_packet(configured, portal, answers, scre
 def test_filing_without_cleo_copies_still_works(configured, portal, answers, screen):
     queue(("S1", "9"))
     portal([("S1", "9")])
-    answers(pick("File 1 queued"), TICKED, False, True, QUIT)          # no "Open the CLEO packet?" question
+    answers(pick("File 1 queued"), "all", False, True, QUIT)          # no "Open the CLEO packet?" question
     ui.menu()
     out = " ".join(screen.getvalue().split())
     assert atf.load_rows()[0]["status"] == "filed"
@@ -242,7 +242,7 @@ def test_packet_later_still_saves_the_copies(configured, portal, answers, screen
     (atf.DATA / "trust.yaml").write_text(yaml.safe_dump({**t, "cleo_packet_after_batch": False}), encoding="utf-8")
     queue(("S1", "9"))
     state = portal([("S1", "9")])
-    answers(pick("File 1 queued"), TICKED, False, True, QUIT)                     # no "Open the CLEO packet?" question
+    answers(pick("File 1 queued"), "all", False, True, QUIT)                     # no "Open the CLEO packet?" question
     ui.menu()
     out = " ".join(screen.getvalue().split())
     assert "CLEO packet: later, for several batches at once" in out
