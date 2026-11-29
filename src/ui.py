@@ -1216,6 +1216,30 @@ def _other_rps(others):
             copies[p["template"]] = new_tpl
 
 
+def _rare_breed_check():
+    """First-run setup only (the author's rule, 2026-11-28): Yes = the helper removes itself from this computer
+    (update.remove_app; the user's own data/, forms/, out/ files are kept) and closes. Needs Enter (auto_enter=False),
+    so a stray y keypress doesn't answer it."""
+    answer = questionary.confirm("Do you own a RareBreed product?", default=False, auto_enter=False).ask()
+    if answer is None:
+        sys.exit("Setup not completed.")
+    if not answer:
+        return
+    try:
+        kept, failed = update.remove_app()
+    except update.UpdateError as e:
+        sys.exit(str(e))
+    lines = ["This helper isn't for owners of RareBreed products, so it has been removed from this computer."]
+    if os.name == "nt":
+        lines[0] = "This helper isn't for owners of RareBreed products. It removes itself from this computer as it closes."
+    if kept:
+        lines.append("Your own files were left where they were: " + ", ".join(kept) + ".")
+    if failed:
+        lines.append("Couldn't remove: " + ", ".join(failed) + " (delete them yourself).")
+    con.print("\n".join(escape(s) for s in lines))
+    sys.exit(0)
+
+
 def settings_flow(first=False):
     path = atf.DATA / "trust.yaml"
     t = yaml.safe_load(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
@@ -1224,6 +1248,7 @@ def settings_flow(first=False):
                         + escape(DISCLAIMER), title="eForms Form 1 helper", border_style="cyan", expand=False))
         if not questionary.confirm("I understand and accept", default=False).ask():
             sys.exit("Setup not completed.")
+        _rare_breed_check()
     try:
         kind = _a(questionary.select("Who files the Form 1s?", default=atf.applicant_type(t), choices=[
             questionary.Choice("A trust (you are a responsible person; a 5320.23 goes with each form)", "trust"),

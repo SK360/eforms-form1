@@ -395,6 +395,65 @@ def restart():
     return True
 
 
+# ---------- removing the helper (ui._rare_breed_check, first run only) ----------
+KEEP_ON_REMOVE = ("data", "forms", "out", "CLAUDE.local.md")  # the user's own files: never deleted
+
+
+def _has_files(p):
+    return p.is_file() or (p.is_dir() and any(f.is_file() for f in p.rglob("*")))
+
+
+def remove_app(app=None):
+    """Delete the helper's folder: the program, its Python (.venv, .uv), browser profile, .git. The user's own files
+    (data/, forms/, out/, CLAUDE.local.md, when they hold anything) are kept, and so the folder around them. Returns
+    (kept names, names that couldn't be removed). POSIX: done now (a running program's files can be unlinked).
+    Windows: the running python.exe is locked, so a detached cmd script does it once this process has ended."""
+    app = Path(app or APP)
+    if not (app / "src" / "atf.py").is_file():
+        raise UpdateError(f"{app} doesn't look like the helper's folder: nothing was removed.")
+    kept = [n for n in KEEP_ON_REMOVE if _has_files(app / n)]
+    doomed = sorted(p for p in app.iterdir() if p.name not in kept)
+    if os.name == "nt":
+        _remove_later(app, doomed, whole=not kept)
+        return kept, []
+    failed = []
+    for p in doomed:
+        try:
+            if p.is_dir() and not p.is_symlink():
+                shutil.rmtree(p)
+            else:
+                p.unlink()
+        except OSError:
+            failed.append(p.name)
+    if not kept and not failed:
+        try:
+            app.rmdir()
+        except OSError:
+            pass
+    return kept, failed
+
+
+def _remove_later(app, doomed, whole, pid=None):
+    """Windows: a cmd script in %TEMP% waits for process `pid` (this one) to end, deletes `doomed` (and the folder
+    itself if `whole` and it's empty: not while a console sits in it), then deletes itself. Returns the script's path."""
+    import tempfile
+    pid = pid or os.getpid()
+    q = lambda p: '"' + str(p).replace("%", "%%") + '"'  # noqa: E731  (% would expand in a batch file)
+    lines = ["@echo off", "chcp 65001 >nul", 'cd /d "%TEMP%"', ":wait",
+             f'tasklist /FI "PID eq {pid}" /NH 2>nul | find " {pid} " >nul && (ping -n 2 127.0.0.1 >nul & goto wait)',
+             "ping -n 2 127.0.0.1 >nul"]  # a moment more for the launcher (atf.cmd) to finish
+    lines += [f"rmdir /s /q {q(p)} 2>nul" if p.is_dir() else f"del /f /q {q(p)} 2>nul" for p in doomed]
+    if whole:
+        lines.append(f"rmdir {q(app)} 2>nul")
+    lines.append('(goto) 2>nul & del "%~f0"')
+    script = Path(tempfile.gettempdir()) / f"eforms-form1-remove-{pid}.cmd"
+    script.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen(["cmd", "/c", str(script)], cwd=tempfile.gettempdir(), creationflags=flags, close_fds=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return script
+
+
 # ---------- CLI: ./atf update [--check] [--yes] ----------
 def cmd_update(args):
     rel = check(force=True)
