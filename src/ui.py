@@ -354,8 +354,8 @@ def edit_queued_flow():
         return pause()
     choices = [questionary.Choice(f"{rows[i]['serial_number']}  (caliber {rows[i]['caliber']}, {rows[i]['overall_length'] or '?'}\")", i)
                for i in queued]
-    if len(queued) > 1:  # last, so the rows keep their places in the list
-        choices.append(questionary.Choice("Several at once: tick them, change the caliber or length once", "many"))
+    if len(queued) > 1:
+        choices.insert(0, questionary.Choice("Several at once: tick them, change the caliber or length once", "many"))
     i = questionary.select("Which queued item?", choices=choices + [questionary.Choice("Back", "back")]).ask()
     if i in (None, "back"):
         return
