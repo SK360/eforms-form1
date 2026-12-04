@@ -209,6 +209,15 @@ def test_builds_and_queue_edits_are_server_operations(fake, configured):
         atf.remove_queued("A136", 1)
 
 
+def test_edit_several_queued_on_a_server_reports_each_failure(fake, configured):
+    connect(fake)
+    atf.load_rows()
+    assert atf.edit_queued_many(["A136"], {"caliber": "45"}, {"A136": 1}) == {}
+    assert _ops(fake) == [("edit_queued", {"serial": "A136", "changes": {"caliber": "45"}, "version": 1})]
+    failed = atf.edit_queued_many(["A136"], {"caliber": "45"}, {"A136": 3})                    # changed elsewhere since
+    assert list(failed) == ["A136"] and "changed on another device" in failed["A136"]
+
+
 def test_offline_shows_the_last_data_seen(fake, configured):
     connect(fake)
     atf.load_rows()

@@ -238,6 +238,31 @@ def edit_queued(serial, changes, version=None):
     save_rows(rows)
 
 
+def edit_queued_many(serials, changes, versions=None):
+    """The same caliber / overall_length change on several queued rows. This computer: one save, all or nothing (a
+    serial that isn't queued = ValueError, nothing saved). Server: one edit_queued per row (the server has no batch
+    op), so a row can fail alone; returns {serial: problem} for those, {} when all saved."""
+    versions = versions or {}
+    if server_settings():
+        import remote
+        failed = {}
+        for s in serials:
+            try:
+                _server_op("edit_queued", {"serial": s, "changes": changes, "version": versions.get(s)})
+            except (remote.ServerError, ServerReadOnly) as e:
+                failed[s] = str(e)
+        return failed
+    rows = load_rows()
+    queued = {r["serial_number"].upper(): r for r in rows if r["status"] == ""}
+    missing = [s for s in serials if s.upper() not in queued]
+    if missing:
+        raise ValueError(f"not queued: {', '.join(missing)}")
+    for s in serials:
+        queued[s.upper()].update(changes)
+    save_rows(rows)
+    return {}
+
+
 def remove_queued(serial, version=None):
     if server_settings():
         _server_op("remove_queued", {"serial": serial, "version": version})

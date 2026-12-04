@@ -197,22 +197,57 @@ def test_edit_and_remove_queued(configured, answers, screen):
 
     def which(kw):
         offered["rows"] = [c.title for c in kw["choices"]]
-        return kw["choices"][0].value                                  # T11
+        return kw["choices"][1].value                                  # T11 ([0] = Several at once)
     dup = {}
 
     def new_serial(kw):
         dup["msg"] = kw["validate"]("t12")
         return "T13"
     answers(pick("Edit or remove"), which, "serial_number", new_serial,
-            pick("Edit or remove"), lambda kw: kw["choices"][1].value, "overall_length", "7.25",   # T13 is 2nd now
-            pick("Edit or remove"), lambda kw: kw["choices"][0].value, "remove", True,              # remove T12
+            pick("Edit or remove"), lambda kw: kw["choices"][2].value, "overall_length", "7.25",   # T13 is 2nd row now
+            pick("Edit or remove"), lambda kw: kw["choices"][1].value, "remove", True,              # remove T12
             QUIT)
     ui.menu()
     rows = {r["serial_number"]: r for r in atf.load_rows()}
-    assert offered["rows"][0].startswith("T11") and len(offered["rows"]) == 3 and not any("T2 " in t or "T10" in t for t in offered["rows"])
+    assert offered["rows"][0].startswith("Several at once") and offered["rows"][1].startswith("T11")
+    assert len(offered["rows"]) == 4 and not any("T2 " in t or "T10" in t for t in offered["rows"])
     assert dup["msg"] == "That serial is already in the list"
     assert set(rows) == {"T2", "T10", "T13"} and rows["T13"]["overall_length"] == "7.25"
     assert rows["T2"]["status"] == "approved" and rows["T10"]["status"] == "filed"              # locked rows untouched
+
+
+def test_edit_caliber_of_several_queued_at_once(configured, answers, screen):
+    _inventory_rows()
+    atf.save_rows(atf.load_rows() + [{"serial_number": s, "caliber": "9mm", "overall_length": "7", "status": ""}
+                                     for s in ("T13", "T14", "T15")])
+    offered = {}
+
+    def tick(kw):
+        offered["rows"] = [c.title for c in kw["choices"]]
+        return [c.value for c in kw["choices"] if c.title.startswith(("T12", "T13", "T15"))]
+
+    def caliber(kw):
+        offered["default"], offered["blank"] = kw["default"], kw["validate"]("  ")
+        return " 9 "
+    answers(pick("Edit or remove"), pick("Several at once"), tick, "caliber", caliber, True, QUIT)
+    ui.menu()
+    rows = {r["serial_number"]: r for r in atf.load_rows()}
+    assert [t.split()[0] for t in offered["rows"]] == ["T11", "T12", "T13", "T14", "T15"]     # queued only
+    assert offered["default"] == "" and offered["blank"] == "Enter a caliber"                  # 9 and 9mm differ: no default
+    assert {s: rows[s]["caliber"] for s in rows} == {"T2": "22", "T10": "9", "T11": "9", "T12": "9", "T13": "9",
+                                                     "T14": "9mm", "T15": "9"}
+    assert "Updated 3" in screen.getvalue()
+
+
+def test_edit_several_cancelled_or_not_queued_saves_nothing(configured, answers, screen):
+    _inventory_rows()
+    answers(pick("Edit or remove"), pick("Several at once"), lambda kw: [kw["choices"][0].value, kw["choices"][1].value],
+            "overall_length", "5", False, QUIT)                                                  # said No at the confirmation
+    ui.menu()
+    assert [r["overall_length"] for r in atf.load_rows()] == ["12", "12", "12", "6.5"]
+    with pytest.raises(ValueError, match="not queued: T10"):
+        atf.edit_queued_many(["T11", "T10"], {"caliber": "45"})                                 # T10 is filed: locked
+    assert [r["caliber"] for r in atf.load_rows()] == ["22", "9", "9", "9"]
 
 
 def test_open_approved_pdf(configured, answers, screen, monkeypatch):

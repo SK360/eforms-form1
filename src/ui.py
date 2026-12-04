@@ -354,9 +354,13 @@ def edit_queued_flow():
         return pause()
     choices = [questionary.Choice(f"{rows[i]['serial_number']}  (caliber {rows[i]['caliber']}, {rows[i]['overall_length'] or '?'}\")", i)
                for i in queued]
+    if len(queued) > 1:
+        choices.insert(0, questionary.Choice("Several at once: tick them, change the caliber or length once", "many"))
     i = questionary.select("Which queued item?", choices=choices + [questionary.Choice("Back", "back")]).ask()
     if i in (None, "back"):
         return
+    if i == "many":
+        return _edit_many_queued(rows, queued)
     r = rows[i]
     nfa = atf.is_nfa_row(r)
     unit = "Gauge" if (r.get("unit") or "").upper() == "GAUGE" else "Caliber"
@@ -406,6 +410,50 @@ def edit_queued_flow():
     atf.edit_queued(r["serial_number"], {what: v}, r.get("version"))
     r[what] = v
     con.print(f"  [green]✔[/] Updated {escape(r['serial_number'])}")
+    pause()
+
+
+def _edit_many_queued(rows, queued):
+    """Tick several queued rows, type the new caliber (or overall length) once, confirm, saved together."""
+    picked = _checkbox("Change these (space to tick, a = all, Enter to continue, Esc to go back):", choices=[
+        questionary.Choice(f"{rows[i]['serial_number']}  (caliber {rows[i]['caliber']}, {rows[i]['overall_length'] or '?'}\")", i)
+        for i in queued]).ask()
+    if not picked:
+        return
+    sel = [rows[i] for i in picked]
+    what = questionary.select(f"Change what on these {len(sel)}?", choices=[
+        questionary.Choice("The caliber", "caliber"), questionary.Choice("The overall length", "overall_length"),
+        questionary.Choice("Back", "back")]).ask()
+    if what in (None, "back"):
+        return
+    nfa = any(atf.is_nfa_row(r) for r in sel)
+    same = {r[what] for r in sel}
+    check = _inches if what == "overall_length" else (_one_caliber if nfa else (lambda v: bool(v.strip()) or "Enter a caliber"))
+    label = "Overall length (inches):" if what == "overall_length" else ("Caliber (one only):" if nfa else "Caliber:")
+    v = questionary.text(label, default=same.pop() if len(same) == 1 else "", validate=check).ask()
+    if v is None:
+        return
+    v = v.strip()
+    probs = [f"{r['serial_number']}: {'; '.join(p)}" for r in sel if atf.is_nfa_row(r)
+             for p in [atf.nfa_row_problems(dict(r, **{what: v}))] if p]
+    if probs:
+        con.print("  [bold red]✖ " + escape(" | ".join(probs)) + "[/]")
+        return pause()
+    t = Table(box=box.ROUNDED, header_style="bold", border_style="blue")
+    for col in ("Serial", "Now", "Becomes"):
+        t.add_column(col)
+    for r in sel:
+        t.add_row(escape(r["serial_number"]), escape(r[what] or "?"), escape(v))
+    con.print(t)
+    if not questionary.confirm(f"Change {'the ' + what.replace('_', ' ')} of these {len(sel)}?", default=True).ask():
+        return
+    serials = [r["serial_number"] for r in sel]
+    failed = atf.edit_queued_many(serials, {what: v}, {r["serial_number"]: r.get("version") for r in sel})
+    done = [s for s in serials if s not in failed]
+    if done:
+        con.print(f"  [green]✔[/] Updated {len(done)}: {escape(_names(rows, [i for i in picked if rows[i]['serial_number'] in done]))}")
+    for s, why in failed.items():
+        con.print(f"  [red]✖ {escape(s)} not changed: {escape(why)}[/]")
     pause()
 
 

@@ -175,7 +175,9 @@ plain CLI, kept for debugging/scripting:
 - `src/ui.py` menu: home table + `summary()`, `inventory_flow` (serial order, filters behind one "Show another view…"; `open_approved_flow` via
   `atf.approved_pdf_for`, `export_flow` -> `atf.export_inventory()` .xlsx (openpyxl), `edit_queued_flow`: queued rows
   only; filed/approved are locked; an SBR etc. also offers manufacturer, city/state, country, model, barrel length, description and photo (PR #5,
-  2026-11-25), checked with `nfa_row_problems`; `edit_queued` drops `mfr_code` when the name changes), `file_flow`, `add_flow` (how many -> first serial, caliber, length; `serial_run`
+  2026-11-25), checked with `nfa_row_problems`; `edit_queued` drops `mfr_code` when the name changes; "Several at once" =
+  `_edit_many_queued`: tick rows, caliber or overall_length typed once, -> `atf.edit_queued_many` (this PC: one save,
+  all or nothing; server: one edit_queued op per row, returns {serial: problem} for those that failed)), `file_flow`, `add_flow` (how many -> first serial, caliber, length; `serial_run`
   counts up the last digit group; any clash = nothing added), `resolve_flow`, `approvals_flow`, `settings_flow`
   (wizard), `advanced_flow`. `open_file()` uses open / os.startfile / xdg-open. `settings_menu`: All settings, Other
   responsible persons (trust), Check my setup (`check_setup_flow`).
