@@ -331,7 +331,8 @@ plain CLI, kept for debugging/scripting:
   missing system libraries), helper folder in a cloud folder (`CLOUD_FOLDERS`), missing
   settings (settings_problems minus the file lines), each file via `_check_file` (exists, `_online_only`: Windows
   OFFLINE/RECALL attributes, macOS SF_DATALESS, not read then; not empty; readable; `FILE_KINDS` header: EFT starts
-  `1.001:`, JPG/PNG, PDF = warn only), each 5320.23 template test-stamped (`template_problems`, also used by the
+  `1.001:` or `1.01:` (older numbering: a user's file eForms took as valid, 2026-12) or `<` (XML), after an optional
+  BOM/whitespace, JPG/PNG, PDF = warn only), each 5320.23 template test-stamped (`template_problems`, also used by the
   wizard), inventory not locked by Excel (`r+b` open) and pending rows. Labels name no one ("Responsible person 2:
   photo") and the menu shows no paths; the CLI prints them.
 - **Check approvals** (`fetch_approved` -> `read_approved` -> `approval_report`; CLI `check-approved`), READ-ONLY:

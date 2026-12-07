@@ -3139,7 +3139,9 @@ def settings_problems(trust=None):
 
 
 # ---------- Check my setup (menu: Settings > Check my setup; CLI: check-setup) ----------
-FILE_KINDS = {"eft": ((b"1.001:",), "an EBTS fingerprint file (they start with 1.001:)"),
+# EBTS: field 1.001 (2007+ numbering), 1.01 (older ANSI/NIST numbering, still accepted by eForms: a user's file, 2026-12),
+# or the XML encoding; a byte-order mark or whitespace before it is skipped (_check_file).
+FILE_KINDS = {"eft": ((b"1.001:", b"1.01:", b"<"), "an EBTS fingerprint file (they start with 1.001: or 1.01:)"),
               "photo": ((b"\xff\xd8\xff", b"\x89PNG"), "a JPG or PNG picture"),
               "pdf": ((b"%PDF",), "a PDF")}
 CLOUD_FOLDERS = ("OneDrive", "iCloud", "Mobile Documents", "CloudStorage", "Dropbox", "Google Drive")
@@ -3191,9 +3193,12 @@ def _check_file(label, value, kind=None):
         return ("fail", label, "the file is empty", str(p))
     try:
         with p.open("rb") as f:
-            head = f.read(16)
+            head = f.read(64)
     except OSError as e:
         return ("fail", label, f"can't be read ({e.strerror or e})", str(p))
+    if kind == "eft":
+        head = head[3:] if head.startswith(b"\xef\xbb\xbf") else head
+        head = head.lstrip()
     if kind and not head.startswith(FILE_KINDS[kind][0]):
         return ("warn", label, f"doesn't look like {FILE_KINDS[kind][1]}", str(p))
     size = f"{st.st_size / 1e6:.1f} MB" if st.st_size >= 1e6 else f"{max(1, round(st.st_size / 1e3))} KB"

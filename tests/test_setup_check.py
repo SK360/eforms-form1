@@ -61,12 +61,21 @@ def test_problems_are_found(healthy, monkeypatch):
     assert res["Settings"] == ("fail", "missing CLEO official's name (cleo.official)")
     assert res["Your photo"] == ("fail", "not found (choose it again in Settings)")
     assert res["Trust document"] == ("fail", "the file is empty")
-    assert res["Your fingerprint file"] == ("warn", "doesn't look like an EBTS fingerprint file (they start with 1.001:)")
+    assert res["Your fingerprint file"] == ("warn", "doesn't look like an EBTS fingerprint file (they start with 1.001: or 1.01:)")
     assert res["Supporting document 2"] == ("warn", "online-only (OneDrive/iCloud): set it to always stay on this device")
     assert res["Your 5320.23 template"][0] == "fail"
     assert res["Browser (Chromium)"][0] == "fail" and "run the installer again" in res["Browser (Chromium)"][1]
     assert res["Helper folder"][0] == "warn" and "inside OneDrive" in res["Helper folder"][1]
     assert res["Inventory"] == ("warn", "1 pending: resolve it from the menu before filing more")
+
+
+@pytest.mark.parametrize("head", [EFT, b"1.01:204\x1d1.02:0400\x1d1.03:1", b"\xef\xbb\xbf1.001:249\x1d",
+                                  b"\r\n1.001:249\x1d", b'<?xml version="1.0" encoding="UTF-8"?>'])
+def test_fingerprint_file_starts(healthy, head):
+    """Valid EBTS starts: 2007+ field numbers, older ones (1.01:, a user's file eForms accepted), a byte-order mark or a
+    blank line first, the XML encoding."""
+    (healthy / "files" / "prints.eft").write_bytes(head + b"rest")
+    assert atf._check_file("prints", str(healthy / "files" / "prints.eft"), "eft")[0] == "ok"
 
 
 def test_linux_chromium_without_its_libraries(healthy, monkeypatch):
