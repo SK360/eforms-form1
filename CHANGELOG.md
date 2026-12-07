@@ -7,6 +7,17 @@ To update: from the next version on, the menu offers **⬆ Update to version …
 Git, `git pull` in the folder, then run `./install.sh` (Windows: `.\install.cmd`) again in case the requirements
 changed. Without Git, download the new release's ZIP and copy your `data`, `forms` and `out` folders into the new copy.
 
+## 1.7.2 (2026-12-07)
+
+### Fixed
+- **Check my setup no longer warns about valid fingerprint files that use the older numbering.** Some EBTS (.eft)
+  files start with `1.01:` instead of `1.001:`. eForms accepts them, but Check my setup said "doesn't look like an EBTS
+  fingerprint file". It now accepts both, plus the XML version and a file with a byte-order mark or blank line at
+  the start. The warning never stopped filing, and eForms' own "Valid EBTS Package" check is unchanged.
+
+### Tested
+- In the automatic tests on Mac, Windows and Linux, including the first bytes of a user's real file of that kind.
+
 ## 1.7.1 (2026-11-29)
 
 ### Fixed
