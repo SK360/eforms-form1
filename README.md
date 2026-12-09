@@ -221,7 +221,8 @@ of eForms first (eForms allows one session at a time).
   next serial and your last caliber and length. For several, it numbers them in sequence (e.g. A101 … A110) with the
   same caliber and length, shows the range to confirm, and adds nothing if any of those serials already exist.
 - **Edit or remove a queued item**: fix a serial, caliber or length, or take it out of the queue. Filed and
-  approved ones are your record of what was submitted, so they can't be changed here.
+  approved ones are your record of what was submitted, so they can't be changed here. **Several at once** (with two
+  or more queued): tick them (`a` ticks all), type the new caliber or overall length once, check the table, confirm.
 
 ### Filing
 - **File N queued items**: pick the rows and say whether you want to type your SSN on each form. Trusts: it

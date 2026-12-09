@@ -169,6 +169,8 @@ def _read(p):
 
 def main(argv=None, root=ROOT):
     argv = sys.argv[1:] if argv is None else argv
+    if hasattr(sys.stdout, "reconfigure"):  # a cp1252 Windows console crashed printing ✔, and the hook blocked the commit
+        sys.stdout.reconfigure(errors="replace")
     values = personal_values(root)
     found, skipped = [], []
     if argv and argv[0] == "--all":
