@@ -7,6 +7,24 @@ To update: from the next version on, the menu offers **⬆ Update to version …
 Git, `git pull` in the folder, then run `./install.sh` (Windows: `.\install.cmd`) again in case the requirements
 changed. Without Git, download the new release's ZIP and copy your `data`, `forms` and `out` folders into the new copy.
 
+## 1.7.3 (2026-12-08)
+
+### New
+- **Edit several queued items at once** ([#15](https://github.com/SK360/eforms-form1/pull/15), thanks Connor).
+  **Edit or remove a queued item** now starts with **Several at once** when two or more are queued: tick the ones to
+  change (`a` ticks all), choose the caliber or the overall length, type the new value once, check the table of each
+  one's current and new value, and confirm. For example, ten suppressors queued as `9mm` that should say `9` are
+  fixed in one go. Filed and approved items still can't be changed. On this computer, either every ticked item
+  changes or none does. With the inventory server, each item is saved on its own, and any that couldn't be (changed
+  on another device, server unreachable) are named in red; the others are saved.
+
+### Fixed
+- **Committing on Windows** (for people working on the code): the personal-data check run before each commit
+  crashed on a Windows console while printing ✔ or ✖, which blocked every commit even when nothing was found.
+
+### Tested
+- In the automatic tests on Mac, Windows and Linux. Not yet tried with a real inventory server.
+
 ## 1.7.2 (2026-12-07)
 
 ### Fixed

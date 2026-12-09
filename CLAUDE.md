@@ -652,6 +652,11 @@ prints steps without a browser. `--capture` records screens after the automated 
   (`#barrelLength`): the first practice run must confirm it (Capture portal pages). Local inventory only.
 - Windows: filing proven live by multiple testers (user confirmed 2026-10-27), and install/launcher/tests run on
   GitHub's Windows runners. Ctrl-C logout is tested by simulating the interrupt, not by a real console Ctrl-C on Windows.
+- Bulk edit of queued rows ("Several at once", PR #15, 1.7.3), small things left from review: (1) the prompt
+  always says "Caliber", even for an SBS whose `unit` is GAUGE (the single-row edit says Gauge); (2) server mode
+  tries every ticked row even after one fails with `remote.Unreachable`, so N rows = N timeouts (stop at the first
+  Unreachable and report the rest as not tried); (3) a value equal to what every row already has is still saved
+  (harmless; could say "nothing to change"). Not yet tried against a real inventory server.
 - Ideas: Google Sheet as single source of truth (queue + write-back + status sync from the eForms dashboard);
   reusing eForms "Saved Line items".
 - Legal: each submission is a certification under 18 U.S.C. 924 / 26 U.S.C. 5861 by the user. Check ATF's eForms
