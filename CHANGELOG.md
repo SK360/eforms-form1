@@ -7,6 +7,18 @@ To update: from the next version on, the menu offers **⬆ Update to version …
 Git, `git pull` in the folder, then run `./install.sh` (Windows: `.\install.cmd`) again in case the requirements
 changed. Without Git, download the new release's ZIP and copy your `data`, `forms` and `out` folders into the new copy.
 
+## 1.7.4 (2026-12-11)
+
+### Fixed
+- **The eForms browser window can be resized, and the page fills it** ([#18](https://github.com/SK360/eforms-form1/pull/18),
+  thanks Erik). The page inside the window was always 1280×720, whatever size the window was, so parts of eForms
+  were cut off and making the window bigger didn't help. The page now follows the window, and the window opens at
+  1525×1000 (shrunk to fit a smaller screen), so typing the SSN and checking the pages is easier.
+
+### Tested
+- In the automatic tests on Windows and Linux, and on a Mac: the page follows the window when it's resized, and a
+  window too big for the screen is fitted to it. Not yet tried on a small Windows laptop screen.
+
 ## 1.7.3 (2026-12-08)
 
 ### New
