@@ -7,6 +7,25 @@ To update: from the next version on, the menu offers **⬆ Update to version …
 Git, `git pull` in the folder, then run `./install.sh` (Windows: `.\install.cmd`) again in case the requirements
 changed. Without Git, download the new release's ZIP and copy your `data`, `forms` and `out` folders into the new copy.
 
+## 1.7.5 (2026-12-11)
+
+### Fixed
+- **Files eForms won't take are caught at the start** ([#16](https://github.com/SK360/eforms-form1/issues/16),
+  thanks gtr47). eForms' document upload only accepts PDF, JPG, GIF, Word, Excel and PowerPoint files (not PNG,
+  WEBP, HEIC or TXT). A supporting document of another type used to be refused by eForms, and after a 30-second
+  wait the filing stopped with an unclear message. Now Settings won't take such a file, and Check my setup and the
+  home screen say which one needs replacing. Filing doesn't start until it's replaced. The same check covers the
+  trust document and an SBR's markings photo.
+
+### New
+- **Typing your SSN is easier** ([#3](https://github.com/SK360/eforms-form1/issues/3), thanks ajtish and gtr47).
+  When the helper pauses for your SSN, the browser comes to the front, scrolls to the SSN box and puts the cursor
+  in it, and the terminal beeps. The helper still never types the SSN.
+
+### Tested
+- In the automatic tests on Mac, Windows and Linux. Not yet tried on eForms: the SSN pause (the SSN box's name
+  comes from a saved portal page).
+
 ## 1.7.4 (2026-12-11)
 
 ### Fixed

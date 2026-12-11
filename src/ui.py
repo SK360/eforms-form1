@@ -1140,6 +1140,12 @@ def _file(must_exist=True, suffixes=()):
     return check
 
 
+def _upload_file(s):
+    """A file for eForms' document upload box: it must exist and be a type eForms takes (issue #16)."""
+    ok = _file()(s)
+    return (atf.upload_type_problem(_clean_path(s)) or True) if ok is True else ok
+
+
 def _state(msg, cur):
     upper = {x.upper(): x for x in STATES}
     v = _a(questionary.autocomplete(msg, choices=STATES, default=upper.get(str(cur or "").upper(), str(cur or "")),
@@ -1395,12 +1401,15 @@ def settings_flow(first=False):
         docs = list(t.get("docs") or [])
         if docs:
             con.print("  Supporting documents: " + escape(", ".join(f"{Path(d['path']).name} ({d['description']})" for d in docs)))
+            for d in docs:  # issue #16: a type eForms refuses blocks filing until it's replaced
+                if atf.upload_type_problem(d["path"]):
+                    con.print(f"  [yellow]{escape(Path(d['path']).name)}: {escape(atf.upload_type_problem(d['path']))}[/]")
             if not _a(questionary.confirm("Keep these supporting documents?", default=True)):
                 docs = []
         if not docs:
             con.print("  [dim]Supporting documents are uploaded with each firearm (e.g. photos of the tools/materials you'll use).[/]")
         while _a(questionary.confirm("Add a supporting document?", default=not docs)):
-            dp = _clean_path(_a(questionary.path("  File (drag it here):", validate=_file())))
+            dp = _clean_path(_a(questionary.path("  File (drag it here):", validate=_upload_file)))
             docs.append({"path": dp, "description": _a(questionary.text("  Short description (e.g. 3D PRINTER):", validate=_need)).upper()})
         others, copies = list((t.get("responsible_persons") or [])[1:]), {}
         if trust_filing:

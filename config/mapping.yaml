@@ -6,7 +6,7 @@
 # actions: fill | select | check | click | upload | expect | dismiss_dialog | pause | press | wait | wait_for
 #          | section (progress marker shown in the ./atf menu) | repeat (run `steps` once per item in a list setting)
 # options: optional: true (click only if present) | skip_if_disabled: true
-#          | tag: ssn (left out unless you choose to type your SSN) | label / private on expect steps
+#          | tag: ssn (left out unless you choose to type your SSN) | focus (pause: field to put the cursor in) | label / private on expect steps
 #          | only: trust / only: individual (the applicant type in your settings) | if_set: <setting> (skip if empty)
 #          | count: true on expect (compare how many elements match, e.g. rows in a list)
 portal:
@@ -63,7 +63,7 @@ portal:
     - {selector: "#eftFile", action: upload, value: "{eft_path}"}
     # popup after the fingerprint attaches: waits up to 60 s for "Valid EBTS Package"; anything else blocks submitting
     - {action: dismiss_dialog, value: "60000", require: "Valid EBTS Package", about: "EBTS"}
-    - {action: pause, tag: ssn, note: "Type your SSN into the SSN field yourself (script never enters it)"}
+    - {action: pause, tag: ssn, focus: "#socialNumber", note: "Type your SSN into the SSN field yourself (script never enters it)"}
     - {selector: "#dateOfBirth", action: fill, value: "{rp_dob}"}
     - {selector: "#birthCountry", action: select, value: "{rp_birth_country}", fix: "Check the country of birth in Settings (as eForms spells it)"}
     - {action: wait, value: "800"}   # birthState is disabled until country is chosen
@@ -102,7 +102,7 @@ portal:
         - {selector: "#photoFile", action: upload, value: "{photo_path}"}
         - {selector: "#eftFile", action: upload, value: "{eft_path}"}
         - {action: dismiss_dialog, value: "60000", require: "Valid EBTS Package", about: "EBTS"}
-        - {action: pause, tag: ssn, note: "Type the SSN of responsible person {rp_n} ({rp_title}) into the SSN field yourself (script never enters it)"}
+        - {action: pause, tag: ssn, focus: "#socialNumber", note: "Type the SSN of responsible person {rp_n} ({rp_title}) into the SSN field yourself (script never enters it)"}
         - {selector: "#street", action: fill, value: "{rp_street}"}
         - {selector: "#zipCode", action: fill, value: "{rp_zip}"}
         - {action: wait, value: "1500"}   # state/city dropdowns populate from the ZIP

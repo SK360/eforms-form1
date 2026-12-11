@@ -548,6 +548,15 @@ SSN from a file; declined, same as passwords/codes/PINs.)
   and fixes the pre-1.5.2 "Alaska Native" spelling (PR #4: it never matched "ALASKAN NATIVE"). The mapping repeats
   over `rp_races`; `rp_race` = them joined. Only "White" has been filed live.
 - **Photo:** eForms requires a photo for the responsible person (`#photoFile`); the 5320.23 PDF itself doesn't need one.
+- **Document upload types** (issue #16, 2026-12-11): eForms' `#file-upload` (supporting documents, trust document, an
+  SBR's markings photo) takes only `atf.UPLOAD_TYPES` (its accept= list from a saved page: doc/docx/docm, pdf,
+  xls/xlsx/xlsm, ppt/pps/pptx/pptm, jpg/jpeg, gif; **no PNG**). Anything else was refused by the portal and the step
+  timed out after 30 s. `upload_type_problem(path)` is checked by the wizard (`ui._upload_file`, kept docs warned),
+  `settings_problems` (blocks filing; no file names), Check my setup (`_check_file(upload=True)`, on the file's own
+  line) and `nfa_row_problems`. The RP photo (`#photoFile`) is a different box; its accept list isn't captured.
+- **SSN pause** (issue #3, 2026-12-11): a `pause` step's `focus` selector (`#socialNumber`, from a capture; assumed
+  the same in the other-RP popup) -> `_point_at`: browser to front, the visible field scrolled into view and focused
+  (skipped at once if not there), terminal bell (`\a`). Never types anything.
 - **Fingerprint popup:** attaching the EFT opens an info dialog ("Valid EBTS Package", Ok); the `dismiss_dialog` step
   WAITS (up to 60 s, `value`) for a dialog matching `require`, prints it and clicks Ok. It used to wait a fixed 1.5 s:
   on the friend's first live run (Windows, folder in OneDrive) the message hadn't appeared yet, the only dialog was the

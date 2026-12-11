@@ -49,7 +49,7 @@ from pathlib import Path
 import yaml
 from pypdf import PdfReader
 
-__version__ = "1.7.4"  # bump with each release; CHANGELOG.md says what changed
+__version__ = "1.7.5"  # bump with each release; CHANGELOG.md says what changed
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA, OUT, FORMS = ROOT / "data", ROOT / "out", ROOT / "forms"
@@ -134,6 +134,8 @@ def nfa_row_problems(row):
     photo = (row.get("photo") or "").strip()
     if photo and not Path(photo).is_file():
         probs.append(f"{row['serial_number']}: markings photo not found ({Path(photo).name})")
+    elif photo and upload_type_problem(photo):
+        probs.append(f"{row['serial_number']}: markings photo: {upload_type_problem(photo)}")
     elif photo and Path(photo).stat().st_size > 3 * 1024 * 1024:
         probs.append(f"{row['serial_number']}: markings photo is over 3 MB (the portal's limit per file)")
     why = nfa_server_problem()
@@ -3148,6 +3150,8 @@ def settings_problems(trust=None):
         v = _get(trust, path)
         if v and not Path(v).is_file():
             probs.append(f"{desc} not found: {v}")
+        elif v and path.startswith(("docs.", "files.trust_document")) and upload_type_problem(v):
+            probs.append(f"{desc}: {upload_type_problem(v)} (Settings)")
     if kind == "trust" and not (FORMS / "5320.23.pdf").is_file():
         probs.append("no 5320.23 template at forms/5320.23.pdf")
     for n, person in enumerate(other_rps(trust), 2):  # numbered, not named: these lines show on the menu's home screen
@@ -3170,6 +3174,20 @@ FILE_KINDS = {"eft": ((b"1.001:", b"1.01:", b"<"), "an EBTS fingerprint file (th
               "photo": ((b"\xff\xd8\xff", b"\x89PNG"), "a JPG or PNG picture"),
               "pdf": ((b"%PDF",), "a PDF")}
 CLOUD_FOLDERS = ("OneDrive", "iCloud", "Mobile Documents", "CloudStorage", "Dropbox", "Google Drive")
+# What eForms' document upload box (#file-upload: supporting documents, the trust document, an SBR's markings photo)
+# takes: its accept= list in a saved portal page (2026-10-22). No PNG. Anything else the portal refuses, and the step
+# then timed out waiting for the file to be listed (issue #16: .webp, .heic, .txt). Not the RP photo (#photoFile).
+UPLOAD_TYPES = (".doc", ".docx", ".docm", ".pdf", ".xls", ".xlsx", ".xlsm", ".ppt", ".pps", ".pptx", ".pptm",
+                ".jpg", ".jpeg", ".gif")
+
+
+def upload_type_problem(path):
+    """None if eForms takes this kind of file as a document, else why not (issue #16)."""
+    ext = Path(str(path)).suffix.lower()
+    if ext in UPLOAD_TYPES:
+        return None
+    what = f"{ext} files" if ext else "files without an extension (.pdf, .jpg ...)"
+    return f"eForms doesn't take {what}: use a PDF, JPG, GIF, Word, Excel or PowerPoint file"
 
 
 def template_problems(person=None, cleo=False):
@@ -3203,14 +3221,17 @@ def _online_only(st):
     return bool(attrs & (0x1000 | 0x40000 | 0x400000) or getattr(st, "st_flags", 0) & 0x40000000)  # macOS: SF_DATALESS
 
 
-def _check_file(label, value, kind=None):
+def _check_file(label, value, kind=None, upload=False):
     """(level, label, detail, path) for one file from the settings, or None when it isn't set (a missing setting is
-    reported with the other settings). Online-only files are not read (reading would download them)."""
+    reported with the other settings). Online-only files are not read (reading would download them). upload: it goes
+    through eForms' document upload box, so its type must be one eForms takes (UPLOAD_TYPES)."""
     if not str(value or "").strip():
         return None
     p = Path(value)
     if not p.is_file():
         return ("fail", label, "not found (choose it again in Settings)", str(p))
+    if upload and upload_type_problem(p):
+        return ("fail", label, f"{upload_type_problem(p)} (choose it again in Settings)", str(p))
     st = p.stat()
     if _online_only(st):
         return ("warn", label, "online-only (OneDrive/iCloud): set it to always stay on this device", str(p))
@@ -3278,13 +3299,13 @@ def check_setup():
         return out + [("fail", "Settings", "no settings yet: choose Settings in the menu", str(DATA / "trust.yaml"))]
     trust = load_trust()
     kind = applicant_type(trust)
-    missing = [p for p in settings_problems(trust) if not re.search(r"not found|no 5320\.23 template", p)]
+    missing = [p for p in settings_problems(trust) if not re.search(r"not found|no 5320\.23 template|eForms doesn't take", p)]
     out.append(("fail", "Settings", "; ".join(missing), str(DATA / "trust.yaml")) if missing else
                ("ok", "Settings", f"complete ({'a trust' if kind == 'trust' else 'an individual'})", str(DATA / "trust.yaml")))
     f = trust.get("files") or {}
     files = [("Your fingerprint file", f.get("eft"), "eft"), ("Your photo", f.get("photo"), "photo")]
-    files += [("Trust document", f.get("trust_document"), "pdf")] if kind == "trust" else []
-    files += [(f"Supporting document {i}", d.get("path"), None) for i, d in enumerate(trust.get("docs") or [], 1)]
+    files += [("Trust document", f.get("trust_document"), "pdf", True)] if kind == "trust" else []
+    files += [(f"Supporting document {i}", d.get("path"), None, True) for i, d in enumerate(trust.get("docs") or [], 1)]
     out += [c for c in (_check_file(*x) for x in files) if c]
     for n, person in enumerate([None] + other_rps(trust) if kind == "trust" else [], 1):
         who = "Your" if person is None else f"Responsible person {n}:"
@@ -3711,6 +3732,26 @@ _current_step = ""
 _recent_steps = []  # the last steps run (with their values), saved with a failing page
 
 
+def _point_at(page, sel=None):
+    """Before a step you do yourself (typing the SSN, issue #3): bring the browser to the front, scroll the field into
+    view and put the cursor in it, then ring the terminal bell. Never types anything. A field that isn't there (or a
+    browser that won't come to the front) is ignored: the prompt says what to do either way."""
+    try:
+        page.bring_to_front()
+        if sel:
+            loc = page.locator(f"{sel} >> visible=true")
+            if loc.count():  # not there: no 2 s wait for it
+                loc.first.scroll_into_view_if_needed(timeout=2000)
+                loc.first.focus(timeout=2000)
+    except Exception:
+        pass
+    try:
+        sys.stdout.write("\a")
+        sys.stdout.flush()
+    except Exception:
+        pass
+
+
 def _run_steps(page, steps, ctx_vals, dry, bad, skip_tags=()):
     """Execute mapping steps. Raises on failure; read-back mismatches are appended to `bad`.
     Steps whose `tag` is in skip_tags are left out (e.g. tag: ssn with --skip-ssn). With dry, page may be None."""
@@ -3781,7 +3822,9 @@ def _run_steps(page, steps, ctx_vals, dry, bad, skip_tags=()):
         elif act == "check": _tick(page, sel)
         elif act == "click": loc.click()
         elif act == "upload": loc.set_input_files(val)
-        elif act == "pause": ask(f"  >> {str(s.get('note', 'Do this step manually in the browser')).format(**ctx_vals)} then press Enter... ")
+        elif act == "pause":
+            _point_at(page, s.get("focus"))
+            ask(f"  >> {str(s.get('note', 'Do this step manually in the browser')).format(**ctx_vals)} then press Enter... ")
         elif act == "expect":  # compare a read-only field against the intended value; never changes anything
             got = str(loc.count()) if s.get("count") else _shown_value(loc)  # count: how many elements match
             # exact: whole-value match (e.g. citizenship "US", which a token match would also find in "NON-US")
