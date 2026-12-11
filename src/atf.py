@@ -1610,7 +1610,7 @@ def _browser():
     from playwright.sync_api import sync_playwright
     pw = sync_playwright().start()
     # handle_sigint=False: Ctrl-C must not kill the browser, or the finally-logout can't run and the account locks
-    ctx = pw.chromium.launch_persistent_context(str(PROFILE), headless=False, viewport=None, handle_sigint=False)
+    ctx = pw.chromium.launch_persistent_context(str(PROFILE), headless=False, viewport=None, handle_sigint=False, no_viewport=True, args=["--window-size=1525,1000"])
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
     page.goto(EFORMS_URL)
     return pw, ctx, page
