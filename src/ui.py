@@ -355,7 +355,7 @@ def edit_queued_flow():
     choices = [questionary.Choice(f"{rows[i]['serial_number']}  (caliber {rows[i]['caliber']}, {rows[i]['overall_length'] or '?'}\")", i)
                for i in queued]
     if len(queued) > 1:
-        choices.insert(0, questionary.Choice("Several at once: tick them, change the caliber or length once", "many"))
+        choices.insert(0, questionary.Choice("Several at once: tick them, then change the caliber or length, or remove them", "many"))
     i = questionary.select("Which queued item?", choices=choices + [questionary.Choice("Back", "back")]).ask()
     if i in (None, "back"):
         return
@@ -368,7 +368,8 @@ def edit_queued_flow():
     if nfa:  # an SBR etc.: everything typed from the receiver's markings can be corrected before filing
         fields += [("mfr_name", "the manufacturer"), ("mfr_address", "the manufacturer's city and state"),
                    ("mfr_country", "the manufacturer's country"), ("model", "the model"),
-                   ("barrel_length", "the barrel length"), ("description", "the description"), ("photo", "the markings photo")]
+                   ("barrel_length", "the barrel length"), ("description", "the description"), ("photo", "the markings photo"),
+                   ("documents", "its documents")]
     what = questionary.select(f"{r['serial_number']}:", choices=[questionary.Choice(f"Change {t}", k) for k, t in fields] + [
         questionary.Choice("Remove it from the queue", "remove"), questionary.Choice("Back", "back")]).ask()
     if what in (None, "back"):
@@ -379,13 +380,15 @@ def edit_queued_flow():
             con.print(f"  [green]✔[/] Removed {escape(r['serial_number'])}")
             pause()
         return
+    if what == "documents":
+        return _edit_row_documents(r)
     others = {x["serial_number"].upper() for j, x in enumerate(rows) if j != i}
     need = lambda v: bool(v.strip()) or "Required"  # noqa: E731
     check = {"serial_number": lambda v: (bool(v.strip()) or "Enter a serial number") if v.strip().upper() not in others
              else "That serial is already in the list",
              "caliber": _one_caliber if nfa else (lambda v: bool(v.strip()) or "Enter a caliber"), "overall_length": _inches,
              "mfr_name": need, "mfr_address": need, "mfr_country": need, "model": need, "barrel_length": _inches,
-             "description": lambda v: len(v.strip()) <= 120 or "120 characters max", "photo": lambda v: True}[what]
+             "description": _nfa_description, "photo": lambda v: True}[what]
     label = {"serial_number": "Serial number (exactly as engraved):" if nfa else "Serial number:",
              "caliber": f"{unit} (one only):" if nfa else "Caliber:",
              "overall_length": "Overall length in inches (stock fully extended):" if nfa else "Overall length (inches):",
@@ -393,7 +396,7 @@ def edit_queued_flow():
              "mfr_address": "Manufacturer's city and state as marked:", "mfr_country": "Manufacturer's country:",
              "model": "Model as engraved on the receiver (none marked: the maker's model name, or N/A):",
              "barrel_length": "Barrel length in inches:",
-             "description": "Description (120 characters max; Enter on an empty line = none):",
+             "description": f"Description ({atf.DESCRIPTION_MAX} characters max; Enter on an empty line = none):",
              "photo": "Photo of the receiver's markings (JPG/PDF up to 3 MB; drag it here; empty = none):"}[what]
     v = questionary.text(label, default=r.get(what) or "", validate=check).ask()
     if v is None:
@@ -413,19 +416,81 @@ def edit_queued_flow():
     pause()
 
 
+def _nfa_description(v):
+    return len(v.strip()) <= atf.DESCRIPTION_MAX or f"{len(v.strip())} characters: {atf.DESCRIPTION_MAX} max"
+
+
+def _ask_row_document(docs, photo=""):
+    """One more document for a queued SBR: {"path", "description"}, or None if cancelled. Checked as it's typed."""
+    names = {Path(x).name.lower() for x in [d["path"] for d in docs] + [photo] if x}
+
+    def check(s):
+        path = _clean_path(s)
+        if not s.strip():
+            return "Required (drag the file into this window; Ctrl-C to go back)"
+        if Path(path).name.lower() in names:
+            return "This item already has a file with that name"
+        return atf.document_problem(path) or True
+    path = questionary.path("  File (drag it here):", validate=check).ask()
+    if path is None:
+        return None
+    desc = questionary.text("  Short description (e.g. PLANS FOR THIS BUILD):", validate=lambda v: bool(v.strip()) or "Required").ask()
+    return None if desc is None else {"path": _clean_path(path), "description": desc.strip().upper()}
+
+
+def _docs_line(docs):
+    """Descriptions, not file names: this shows on screens people share."""
+    return ", ".join(d["description"] for d in docs)
+
+
+def _edit_row_documents(r):
+    """Edit a queued item > its documents: add or remove this serial's own supporting documents."""
+    try:
+        docs = atf.row_documents(r)
+    except ValueError:
+        con.print("  [yellow]The saved documents can't be read; choose them again.[/]")
+        docs = []
+    if docs:
+        con.print("  Uploaded with this one: " + escape(_docs_line(docs)))
+    else:
+        con.print("  [dim]No documents: nothing is uploaded with this one" + (" but its markings photo" if r.get("photo") else "") + ".[/]")
+    what = questionary.select(f"Documents for {r['serial_number']}:", choices=[questionary.Choice("Add a document", "add")] + [
+        questionary.Choice(f"Remove {d['description']} ({Path(d['path']).name})", n) for n, d in enumerate(docs)] + [
+        questionary.Choice("Back", "back")]).ask()
+    if what in (None, "back"):
+        return
+    if what == "add":
+        doc = _ask_row_document(docs, r.get("photo") or "")
+        if doc is None:
+            return
+        docs.append(doc)
+    else:
+        docs.pop(what)
+    text = atf.documents_text(docs)
+    probs = atf.nfa_row_problems(dict(r, documents=text)) if what == "add" else []  # removing is always allowed
+    if probs:
+        con.print("  [bold red]✖ " + escape("; ".join(probs)) + "[/]")
+        return pause()
+    atf.edit_queued(r["serial_number"], {"documents": text}, r.get("version"))
+    con.print(f"  [green]✔[/] Updated {escape(r['serial_number'])}: " + (escape(_docs_line(docs)) if docs else "no documents"))
+    pause()
+
+
 def _edit_many_queued(rows, queued):
-    """Tick several queued rows, type the new caliber (or overall length) once, confirm, saved together."""
-    picked = _checkbox("Change these (space to tick, a = all, Enter to continue, Esc to go back):", choices=[
+    """Tick several queued rows, then type the new caliber (or overall length) once, or remove them all; one confirmation."""
+    picked = _checkbox("Which ones? (space to tick, a = all, Enter to continue, Esc to go back):", choices=[
         questionary.Choice(f"{rows[i]['serial_number']}  (caliber {rows[i]['caliber']}, {rows[i]['overall_length'] or '?'}\")", i)
         for i in queued]).ask()
     if not picked:
         return
     sel = [rows[i] for i in picked]
-    what = questionary.select(f"Change what on these {len(sel)}?", choices=[
-        questionary.Choice("The caliber", "caliber"), questionary.Choice("The overall length", "overall_length"),
-        questionary.Choice("Back", "back")]).ask()
+    what = questionary.select(f"What to do with these {len(sel)}?", choices=[
+        questionary.Choice("Change the caliber", "caliber"), questionary.Choice("Change the overall length", "overall_length"),
+        questionary.Choice("Remove them from the queue", "remove"), questionary.Choice("Back", "back")]).ask()
     if what in (None, "back"):
         return
+    if what == "remove":
+        return _remove_many_queued(sel)
     nfa = any(atf.is_nfa_row(r) for r in sel)
     same = {r[what] for r in sel}
     check = _inches if what == "overall_length" else (_one_caliber if nfa else (lambda v: bool(v.strip()) or "Enter a caliber"))
@@ -454,6 +519,21 @@ def _edit_many_queued(rows, queued):
         con.print(f"  [green]✔[/] Updated {len(done)}: {escape(_names(rows, [i for i in picked if rows[i]['serial_number'] in done]))}")
     for s, why in failed.items():
         con.print(f"  [red]✖ {escape(s)} not changed: {escape(why)}[/]")
+    pause()
+
+
+def _remove_many_queued(sel):
+    """Remove the ticked queued rows after one confirmation that names every serial."""
+    serials = [r["serial_number"] for r in sel]
+    con.print(f"  To remove: {escape(', '.join(serials))}")
+    if not questionary.confirm(f"Remove these {len(sel)} from the queue? This can't be undone here.", default=False,
+                               auto_enter=False).ask():
+        return
+    failed = atf.remove_queued_many(serials, {r["serial_number"]: r.get("version") for r in sel})
+    if len(failed) < len(serials):
+        con.print(f"  [green]✔[/] Removed {len(serials) - len(failed)}")
+    for s, why in failed.items():
+        con.print(f"  [red]✖ {escape(s)} not removed: {escape(why)}[/]")
     pause()
 
 
@@ -742,9 +822,8 @@ def add_nfa_flow():
                               "a pinned-and-welded muzzle device counts, a screw-on one does not):", "", _inches),
             ("overall_length", "Overall length in inches (stock fully extended; muzzle end to the back of the stock, "
                                "parallel to the bore):", "", _inches),
-            ("description", "Description (optional, 120 characters max). Receiver marked MULTI: type RECEIVER MARKED MULTI. "
-                            "Marked with one caliber: leave blank (Enter):", "",
-             lambda v: len(v.strip()) <= 120 or "120 characters max")]
+            ("description", f"Description (optional, {atf.DESCRIPTION_MAX} characters max). Receiver marked MULTI: type RECEIVER "
+                            "MARKED MULTI. Marked with one caliber: leave blank (Enter):", "", _nfa_description)]
     row = {"type": kind, "unit": unit, "status": ""}
     for key, prompt, default, check in ([] if kind is None else asks):
         val = questionary.text(prompt, default=default, validate=check).ask()
@@ -757,6 +836,17 @@ def add_nfa_flow():
     if photo is None:
         return
     row["photo"] = _clean_path(photo) if photo.strip() else ""
+    docs, more = [], "Attach other documents to this one? (optional, e.g. plans; your suppressor documents aren't sent with it)"
+    while True:
+        add = questionary.confirm(more, default=False).ask()
+        doc = _ask_row_document(docs, row["photo"]) if add else None
+        if add is None or (add and doc is None):
+            return
+        if not add:
+            break
+        docs.append(doc)
+        more = "Attach another document?"
+    row["documents"] = atf.documents_text(docs)
     probs = atf.nfa_row_problems(row)
     if probs:
         con.print("  [bold red]✖ " + escape("; ".join(probs)) + "[/]")
@@ -766,7 +856,8 @@ def add_nfa_flow():
         ("Manufacturer", f"{row['mfr_name']}, {row['mfr_address']} ({row['mfr_country']})"),
         ("Model", row["model"]), (unit.title(), row["caliber"]), ("Barrel", row["barrel_length"] + '"'),
         ("Overall", row["overall_length"] + '" (stock extended)'), ("Description", row["description"] or "-"),
-        ("Markings photo", Path(row["photo"]).name if row["photo"] else "none (optional)")))
+        ("Markings photo", Path(row["photo"]).name if row["photo"] else "none (optional)"),
+        ("Documents", _docs_line(docs) or "none (optional)")))
         + "\n\nWhen you file, each 5320.23 gets this type, manufacturer and model in items 4a-4c.",
         title="Check it against the receiver", border_style="cyan", expand=False))
     if not questionary.confirm("Add it to the queue?", default=True).ask():
@@ -881,16 +972,19 @@ def file_flow(indices=None, force=False):
         if atf.is_nfa_row(r):  # an SBR etc.: what the read-back will check, from the receiver's markings
             return (f"  • {escape(r['serial_number'])}  {escape(atf.nfa_short(r['type'].upper()))}, {escape(r['mfr_name'])} "
                     f"{escape(r['model'])}, {escape(r['caliber'])}, {escape(r['barrel_length'])}\" barrel, "
-                    f"{escape(r['overall_length'])}\" overall" + (", markings photo attached" if r.get("photo") else ""))
+                    f"{escape(r['overall_length'])}\" overall" + (", markings photo attached" if r.get("photo") else "")
+                    + f", documents: {escape(_docs_line(atf.row_documents(r)) or 'none')}")
         return (f"  • {escape(r['serial_number'])}  caliber {escape(r['caliber'])}, "
                 f"{escape(r['overall_length'] or deflen)}\" overall")
     lines = "\n".join(line(rows[i]) for i in indices)
+    shared = "" if all(atf.is_nfa_row(rows[i]) for i in indices) else (
+        f"Documents with each suppressor: {escape(_docs_line(settings.get('docs') or []) or 'none')}\n")
     con.print(Panel(
         f"[bold]File {len(indices)} Form 1{'s' if len(indices) > 1 else ''}:[/]\n{lines}\n\n"
         f"Filing as: {'an individual (you)' if individual else 'your trust'}\n"
         + (f"Responsible persons: you + {len(others)} other{'s' if len(others) > 1 else ''} "
            f"({escape(', '.join(p.get('title', '') for p in others))}), each with their 5320.23 dated today\n" if others else "") +
-        f"SSN: {'you type it on each form' if ssn else 'left blank'}\n"
+        shared + f"SSN: {'you type it on each form' if ssn else 'left blank'}\n"
         + _cleo_line(individual, cleo_made)
         + (_answers_line(settings) if individual else "") + "\n"
         "By confirming, you affirm that each is a legitimate Form 1 application (the portal's \"I affirm\"),\n"
@@ -1407,7 +1501,8 @@ def settings_flow(first=False):
             if not _a(questionary.confirm("Keep these supporting documents?", default=True)):
                 docs = []
         if not docs:
-            con.print("  [dim]Supporting documents are uploaded with each firearm (e.g. photos of the tools/materials you'll use).[/]")
+            con.print("  [dim]Supporting documents are uploaded with each suppressor (e.g. photos of the tools/materials you'll use).\n"
+                      "  An SBR, SBS or AOW gets its own instead, chosen when you add it.[/]")
         while _a(questionary.confirm("Add a supporting document?", default=not docs)):
             dp = _clean_path(_a(questionary.path("  File (drag it here):", validate=_upload_file)))
             docs.append({"path": dp, "description": _a(questionary.text("  Short description (e.g. 3D PRINTER):", validate=_need)).upper()})

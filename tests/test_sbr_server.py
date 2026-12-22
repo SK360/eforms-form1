@@ -1,4 +1,4 @@
-"""SBRs (SBS, AOW...) with the inventory server (API 5), against the REAL server: queued and edited there with their
+"""SBRs (SBS, AOW...) with the inventory server (API 5; their own documents: API 6), against the REAL server: queued and edited there with their
 markings, filed through it (pending confirmed first, the manufacturer code found on eForms kept), out of its queue once
 approved, moved to it and copied back; an older server is named as the reason, before anything is saved."""
 from types import SimpleNamespace
@@ -94,3 +94,42 @@ def test_an_older_server_is_named_before_anything_is_saved(server, configured, m
         assert any("too old" in p for p in atf.nfa_row_problems(dict({c: "" for c in atf.QUEUE_COLS}, **sbr())))
         atf.add_queued([{"serial_number": "S1", "caliber": "9", "overall_length": "12"}])      # suppressors still work
     assert sorted(rows()) == ["S1"]
+
+
+def test_an_sbrs_own_documents_live_on_the_server(server, configured):
+    files = []
+    for name in ("plans  v2.pdf", "parts.docx"):                     # two spaces in a name: kept as they are
+        (configured / "files" / name).write_bytes(b"x")
+        files.append({"path": str(configured / "files" / name), "description": name.split(".")[0].upper()})
+    connect(server)
+    atf.add_queued([sbr(documents=atf.documents_text(files[:1]))])
+    r = rows()["XYZ123"]
+    assert atf.row_documents(r) == files[:1] and atf.nfa_row_problems(r) == []
+    atf.edit_queued("XYZ123", {"documents": atf.documents_text(files)}, version=r["version"])
+    assert atf.row_documents(rows()["XYZ123"]) == files
+    atf.edit_queued("XYZ123", {"documents": ""})
+    assert rows()["XYZ123"]["documents"] == ""
+
+
+def test_documents_move_to_the_server_and_back(server, configured):
+    (configured / "files" / "plans.pdf").write_bytes(b"x")
+    text = atf.documents_text([{"path": str(configured / "files" / "plans.pdf"), "description": "PLANS"}])
+    atf.save_rows([dict({c: "" for c in atf.QUEUE_COLS}, **sbr(documents=text))])
+    connect(server)
+    assert atf.move_to_server()["problems"] == [] and rows()["XYZ123"]["documents"] == text
+    assert atf.copy_from_server()["problems"] == [] and atf._read_csv(atf.SUPP)[0]["documents"] == text
+
+
+def test_a_server_from_before_documents_refuses_only_those(server, configured, monkeypatch):
+    """It would drop them without saying so. An SBR without documents still goes through."""
+    (configured / "files" / "plans.pdf").write_bytes(b"x")
+    text = atf.documents_text([{"path": str(configured / "files" / "plans.pdf"), "description": "PLANS"}])
+    connect(server)
+    get = remote.Server.get
+    with monkeypatch.context() as m:
+        m.setattr(remote.Server, "get", lambda self, path, **kw: {"api": 5} if path == "/api/hello" else get(self, path, **kw))
+        with pytest.raises(atf.ServerReadOnly, match="own documents"):
+            atf.add_queued([sbr(documents=text)])
+        assert any("own documents" in p for p in atf.nfa_row_problems(sbr(documents=text)))
+        atf.add_queued([sbr()])
+    assert rows()["XYZ123"]["documents"] == ""

@@ -89,7 +89,7 @@ plain CLI, kept for debugging/scripting:
   wait" in `#sum` (computed in JS from `filed`/`approved`; /api/inventory unchanged).
 - **Other NFA items being filed** (SBR/SBS/AOW from an existing receiver): queued in `data/suppressors.csv` too, so
   filing/pending/resolve/CLEO work unchanged. `NFA_QUEUE_COLS` (type, mfr_code, mfr_name, mfr_address, mfr_country,
-  model, barrel_length, unit, description, photo) are written only when such a row exists (`save_rows` keeps a
+  model, barrel_length, unit, description, photo, documents) are written only when such a row exists (`save_rows` keeps a
   suppressor-only file's old header). `is_nfa_row` (type set and not SILENCER). The user types only what's MARKED on the receiver (name, city/state
   in `mfr_address`, model, serial); no ATF code: `pick_manufacturer` (mapping action -> `_pick_manufacturer`) uses
   the row's code if it has one (FMI for suppressors), else eForms' own name search (PrimeNG autocomplete
@@ -100,10 +100,17 @@ plain CLI, kept for debugging/scripting:
   punctuation ignored) is picked, else the list is shown in the terminal (`ask`: number, another spelling, q);
   exact-text click (PALMETTO STATE ARMORY vs ... LLC); Verify; code read from `#manufacturerCodeFromName` and saved
   to the row by `_file_one` (mapped live 2026-11-19 in a clean browser). `nfa_row_problems` (all markings,
-  ONE caliber: "MULTI" refused per Form 1 instruction K(3), description <= 120, optional markings photo exists and
-  <= 3 MB, `nfa_server_problem()` in server mode) is checked by the menu and by `file_rows` before the browser. `_row_context` adds
+  ONE caliber: "MULTI" refused per Form 1 instruction K(3), description <= `DESCRIPTION_MAX` (100; the server still
+  accepts 120), optional markings photo exists and <= 3 MB, its documents, `nfa_server_problem()` in server mode) is checked by the menu and by `file_rows` before the browser. `_row_context` adds
   `nfa`, `product_type`, `mfr_code` (FMI for suppressors), `mfr_country`, `unit`, `barrel_length`, the row's model and
-  description, and the photo as an extra supporting doc ("PHOTO OF RECEIVER MARKINGS"). Mapping: `#productType`,
+  description, and `docs` = its OWN documents + the photo ("PHOTO OF RECEIVER MARKINGS"), never the settings' `docs`
+  (issue #19, 2026-12-14: those describe making a suppressor). **Own documents** (per serial, the user's call: each SBR
+  is a different thing): column `documents` = JSON [{path, description}] (`row_documents` / `documents_text`), optional;
+  `_row_document_problems` (exists, `UPLOAD_TYPES`, 3 MB each, 10 files with the photo, no two alike names:
+  the upload waits for the name to be listed). Menu: add_nfa_flow, Edit > Change its documents
+  (`_edit_row_documents`); screens show descriptions, not file names, before filing. Server: schema 6 / API 6
+  (`NFA_DOCS_API`; `nfa_server_problem(documents=True)`: an API 5 server would drop them, so it's refused by name; an SBR
+  without documents still works there); paths stay on the PC that files, like the photo. Not yet filed live. Mapping: `#productType`,
   then (if_set: nfa) tick `#descriptionNotListed` so `#weaponModel`/`#weaponCaliber` are text inputs, `#barrelLength`,
   read-back `#weaponType` = type and `#barrelLength` (assumed id). `stamp_5320` also stamps 4a type, 4b the ORIGINAL
   manufacturer's name + address (two lines over the template's 1-3), 4c model (decided 2026-11-19: 4b matches Form 1
@@ -176,7 +183,8 @@ plain CLI, kept for debugging/scripting:
   `atf.approved_pdf_for`, `export_flow` -> `atf.export_inventory()` .xlsx (openpyxl), `edit_queued_flow`: queued rows
   only; filed/approved are locked; an SBR etc. also offers manufacturer, city/state, country, model, barrel length, description and photo (PR #5,
   2026-11-25), checked with `nfa_row_problems`; `edit_queued` drops `mfr_code` when the name changes; "Several at once" =
-  `_edit_many_queued`: tick rows, caliber or overall_length typed once, -> `atf.edit_queued_many` (this PC: one save,
+  `_edit_many_queued`: tick rows, then Remove them (`_remove_many_queued` -> `atf.remove_queued_many`, same rules, stops at
+  the first Unreachable) or caliber / overall_length typed once, -> `atf.edit_queued_many` (this PC: one save,
   all or nothing; server: one edit_queued op per row, returns {serial: problem} for those that failed)), `file_flow`, `add_flow` (how many -> first serial, caliber, length; `serial_run`
   counts up the last digit group; any clash = nothing added), `resolve_flow`, `approvals_flow`, `settings_flow`
   (wizard), `advanced_flow`. `open_file()` uses open / os.startfile / xdg-open. `settings_menu`: All settings, Other

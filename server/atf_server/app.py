@@ -24,9 +24,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from . import __version__, db, status, tls
 
-API_VERSION = 5  # 2: table sbrs keeps each row's type (SBR, SBS, ...); 3: record_approvals fills an empty filed_date; 4: record_in_process
+API_VERSION = 6  # 2: table sbrs keeps each row's type (SBR, SBS, ...); 3: record_approvals fills an empty filed_date; 4: record_in_process
 # 5: queued SBRs/SBSs/AOWs (schema 5: db.NFA_QUEUE_COLS in add_queued, edit_queued, import, /api/rows; mark_pending keeps
-# a found mfr_code; record_sbrs takes a filed one out of the queue)
+# a found mfr_code; record_sbrs takes a filed one out of the queue); 6: their own documents (schema 6)
 COOKIE = "atf_device"
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; "
        "frame-ancestors 'none'")

@@ -22,7 +22,7 @@ already exists and already has a serial, so most of item 4 comes from that firea
 | Overall length (in) | 4f | `#overallLength` | settings default | measured with the stock **extended**, bare muzzle |
 | Serial number | 4g | `#serialNumber` | user-assigned | the **existing** serial exactly as engraved on the receiver |
 | Additional description | 4h | `#description` | "I possess no parts…" | e.g. "AR-15 type rifle to be fitted with a 10.3 in barrel"; the "no parts" statement doesn't fit since the receiver already exists |
-| Supporting docs | | `docs:` repeat | none | usually none needed |
+| Supporting docs | | `docs:` repeat | its own (`documents` column), never the settings' `docs:` | usually none needed |
 
 Per-row, not per-settings: manufacturer, model, caliber, barrel length, overall length, serial (and type). Today's
 queue CSV (`data/suppressors.csv`) holds only serial, caliber, overall length, so SBRs need their own queue rows
@@ -110,7 +110,7 @@ EXTENDED; 4g never alter the existing serial; markings: maker's (the trust's) na
 | barrel length | 10.3 | `#barrelLength` |
 | overall length (stock extended) | 30 | `#overallLength` |
 | serial (existing) | as engraved | `#serialNumber`, 5320.23 4e |
-| description (optional) | free text, 120 max | `#description` |
+| description (optional) | free text, 100 max (the box takes 120, the PDF prints 100) | `#description` |
 | receiver markings photo | JPG/PDF, 3 MB max | popup 3 `#file-upload` + description, PER ROW (today's `docs:` is the same for every filing) |
 
 5320.23 stamping (option B) then covers 4a type, 4b maker name/address, 4c model as well as 4d/4e; the template's
@@ -138,6 +138,7 @@ requires them there; Form 1 instruction K(1) asks for "name and location"), so n
    suppressor-only.
 4. `src/remote.py` / `src/phone.py`: the server inventory API (types already there since API 2) needs queued SBRs.
    Done 2026-11-25: server schema 5 / API 5 holds them (see CLAUDE.md, "Other NFA items being filed").
+   Each item's own documents: schema 6 / API 6 (issue #19).
 5. 5320.23 stamping (option A or B above).
 
 ## Open questions to answer live (practice run up to the read-back page, never submitting)
@@ -145,7 +146,7 @@ requires them there; Form 1 instruction K(1) asks for "name and location"), so n
 - Manufacturer popup: is searching by name/code enough for common makers, and what does "not listed" look like?
 - After `SHORT BARRELED RIFLE` is chosen: barrel-length selector, and whether caliber becomes a dropdown.
 - Read-back page IDs for barrel length and the original manufacturer.
-- Whether eForms requires a supporting document for an SBR (believed not).
+- Whether eForms requires a supporting document for an SBR: no (Finish with none worked live; see Popup 3).
 
 Capture with `./atf inspect` on each popup during a practice run.
 

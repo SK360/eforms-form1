@@ -172,7 +172,8 @@ portal:
     - {selector: "#description", action: expect, label: "Description", value: "{description}", exact: true}
     # #descriptionNotListed stays unchecked
     - {selector: "#nextButton", action: click}
-    # --- firearm popup 3: supporting documentation (each entry under docs: in your settings) ---
+    # --- firearm popup 3: supporting documentation (a suppressor: each entry under docs: in your
+    # settings; an SBR etc.: its own documents + markings photo, or none) ---
     - {action: section, value: "Firearm: supporting documents"}
     - action: repeat
       over: docs

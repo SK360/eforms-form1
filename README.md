@@ -74,7 +74,8 @@ compares them with your records) and **Check my setup**. Your inventory on your 
   batch. The helper only files when every answer is No (otherwise file that application yourself in eForms).
 - **A trust with other responsible persons** (e.g. a co-trustee): each of them goes on every Form 1 with their own
   signed 5320.23 template, photo and `.eft` (see [Other responsible persons](#other-responsible-persons-trusts)).
-- Optional: supporting documents for the firearm (e.g. photos of the tools/materials you'll use), and (trusts) the
+- Optional: supporting documents for your suppressors (e.g. photos of the tools/materials you'll use; an SBR, SBS or
+  AOW gets its own instead, chosen when you add it), and (trusts) the
   generator's CLEO copy of your 5320.23 template, for the [CLEO packets](#cleo-copies-optional).
 
 ### Get it
@@ -222,7 +223,8 @@ of eForms first (eForms allows one session at a time).
   same caliber and length, shows the range to confirm, and adds nothing if any of those serials already exist.
 - **Edit or remove a queued item**: fix a serial, caliber or length, or take it out of the queue. Filed and
   approved ones are your record of what was submitted, so they can't be changed here. **Several at once** (with two
-  or more queued): tick them (`a` ticks all), type the new caliber or overall length once, check the table, confirm.
+  or more queued): tick them (space ticks one, `a` ticks all), then type the new caliber or
+  overall length once, or remove them all from the queue, and confirm.
 
 ### Filing
 - **File N queued items**: pick the rows and say whether you want to type your SSN on each form. Trusts: it

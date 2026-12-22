@@ -30,10 +30,11 @@ SBR_COLS = ["serial_number", "type", "caliber", "model", "barrel_length", "overa
 # Schema 5: an SBR, SBS or AOW made from an existing receiver queues in the same table as suppressors (so filing,
 # pending and resolving work the same) with these columns, empty for a suppressor (src/atf.py NFA_QUEUE_COLS). type =
 # the portal's #productType ("" = SILENCER); mfr_* = the receiver's ORIGINAL maker (code verified on eForms); photo =
-# the markings photo's path on the PC that files it (not stored here). Once approved, the row leaves this table for
-# sbrs (record_sbrs).
+# the markings photo's path on the PC that files it (not stored here); documents (schema 6) = its own supporting
+# documents, JSON [{"path", "description"}], paths on that PC too. Once approved, the row leaves this table for sbrs
+# (record_sbrs).
 NFA_QUEUE_COLS = ["type", "mfr_code", "mfr_name", "mfr_address", "mfr_country", "model", "barrel_length", "unit",
-                  "description", "photo"]
+                  "description", "photo", "documents"]
 NFA_TYPES = ("SHORT BARRELED RIFLE", "SHORT BARRELED SHOTGUN", "ANY OTHER WEAPON", "DESTRUCTIVE DEVICE", "MACHINEGUN")
 STATUSES = ("queued", "pending", "filed", "approved", "disapproved", "skip")  # "" in the app's CSV = queued
 NFA_DEFAULT_TYPE = "SHORT BARRELED RIFLE"  # table sbrs holds every non-suppressor type; before schema 4, only SBRs
@@ -112,7 +113,9 @@ CREATE TRIGGER history_no_delete BEFORE DELETE ON history BEGIN SELECT RAISE(ABO
 DELETE FROM requests WHERE operation IN ('set_built', 'clear_built');
 """, 4: f"""
 ALTER TABLE sbrs ADD COLUMN type TEXT NOT NULL DEFAULT '{NFA_DEFAULT_TYPE}';
-""", 5: "".join(f"ALTER TABLE suppressors ADD COLUMN {c} TEXT NOT NULL DEFAULT '';\n" for c in NFA_QUEUE_COLS)}
+""", 5: "".join(f"ALTER TABLE suppressors ADD COLUMN {c} TEXT NOT NULL DEFAULT '';\n" for c in NFA_QUEUE_COLS if c != "documents"), 6: """
+ALTER TABLE suppressors ADD COLUMN documents TEXT NOT NULL DEFAULT '';
+"""}
 PRIVATE_OPS = ("set_built", "clear_built")  # leave no record of when (see above); migration 3 removed earlier ones
 SCHEMA_VERSION = max(MIGRATIONS)
 
@@ -488,11 +491,30 @@ def _text(value, what, serial, required=True, limit=200):
     return v
 
 
+def _documents(value, serial):
+    """An SBR's own documents as the app sends them (JSON text), kept as given: paths may hold double spaces."""
+    v = str(value or "").strip()
+    if not v:
+        return ""
+    if len(v) > 10000:
+        raise Refused(f"{serial}: documents is too long")
+    try:
+        docs = json.loads(v)
+    except ValueError:
+        docs = None
+    if not isinstance(docs, list) or not all(isinstance(d, dict) and d.get("path") and d.get("description") for d in docs):
+        raise Refused(f"{serial}: documents must be a list of files, each with a description")
+    return v
+
+
 def _nfa_fields(n, serial, have=None):
     """The NFA_QUEUE_COLS given in `n` (all of them, or with `have` = the row as it is, only those given), checked."""
     out = {}
     for c in NFA_QUEUE_COLS:
         if c not in n and have is not None:
+            continue
+        if c == "documents":
+            out[c] = _documents(n.get(c), serial)
             continue
         v = re.sub(r"\s+", " ", str(n.get(c) or "")).strip()
         if c == "type":

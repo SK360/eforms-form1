@@ -218,6 +218,24 @@ def test_edit_several_queued_on_a_server_reports_each_failure(fake, configured):
     assert list(failed) == ["A136"] and "changed on another device" in failed["A136"]
 
 
+def test_remove_several_queued_on_a_server(fake, configured, monkeypatch):
+    connect(fake)
+    atf.load_rows()
+    assert atf.remove_queued_many(["A136"], {"A136": 1}) == {}
+    assert _ops(fake) == [("remove_queued", {"serial": "A136", "version": 1})]
+    tried = []
+
+    def down(self, path, body, *a, **kw):                          # under the real _server_op
+        tried.append(body["serial"])
+        raise remote.ServerError("changed") if body["serial"] == "A1" else remote.Unreachable("No answer")
+    with monkeypatch.context() as m:
+        m.setattr(remote.Server, "post", down)
+        failed = atf.remove_queued_many(["A1", "A2", "A3"])
+    assert tried == ["A1", "A2"]                                   # one refusal goes on, no server stops
+    assert failed["A1"] == "changed" and "can't be reached" in failed["A2"]
+    assert failed["A3"] == "not tried (server unreachable)"
+
+
 def test_offline_shows_the_last_data_seen(fake, configured):
     connect(fake)
     atf.load_rows()

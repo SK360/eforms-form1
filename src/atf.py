@@ -49,7 +49,7 @@ from pathlib import Path
 import yaml
 from pypdf import PdfReader
 
-__version__ = "1.7.5"  # bump with each release; CHANGELOG.md says what changed
+__version__ = "1.7.6"  # bump with each release; CHANGELOG.md says what changed
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA, OUT, FORMS = ROOT / "data", ROOT / "out", ROOT / "forms"
@@ -89,17 +89,21 @@ COLS = ["caliber", "serial_number", "overall_length", "status", "application_num
 # Other NFA items (an SBR made from an existing receiver, ...) queue in the same file so filing, pending and resolving
 # work the same; these columns stay empty for suppressors. type = the portal's #productType ("" = SILENCER).
 # mfr_* = the ORIGINAL manufacturer as ATF lists it (code verified in the portal; name + address go in 5320.23 item 4b),
-# model as engraved, barrel_length in inches, description (item 4h, 120 max), photo = optional markings photo.
+# model as engraved, barrel_length in inches, description (item 4h, DESCRIPTION_MAX), photo = optional markings photo,
+# documents = this serial's own supporting documents (row_documents; the settings' docs go with suppressors only).
 # Once approved they leave this file for data/sbrs.csv (record_sbrs). On an inventory server they're in its
-# suppressors table (schema 5, server API 5: NFA_SERVER_API), which takes them out of the queue the same way.
+# suppressors table (schema 5, server API 5: NFA_SERVER_API; documents: schema 6, API 6: NFA_DOCS_API), which takes
+# them out of the queue the same way.
 NFA_QUEUE_COLS = ["type", "mfr_code", "mfr_name", "mfr_address", "mfr_country", "model", "barrel_length", "unit",
-                  "description", "photo"]
+                  "description", "photo", "documents"]
 QUEUE_COLS = COLS + NFA_QUEUE_COLS
 NFA_SERVER_API = 5  # the first inventory-server API that holds queued SBRs etc.
+NFA_DOCS_API = 6  # ... and their own documents (an older one would drop them without saying so)
 
 
-def nfa_server_problem():
-    """In server mode: why the server can't hold queued SBRs etc. (too old, or can't be reached), else None."""
+def nfa_server_problem(documents=False):
+    """In server mode: why the server can't hold queued SBRs etc. (documents: with documents of their own): too old,
+    or can't be reached; else None."""
     import remote
     if not server_settings():
         return None
@@ -109,6 +113,8 @@ def nfa_server_problem():
         return f"your inventory server can't be reached ({e})"
     if api < NFA_SERVER_API:
         return "your inventory server is too old to hold SBRs and other NFA items: update it (atf-server update on the server)"
+    if documents and api < NFA_DOCS_API:
+        return "your inventory server is too old to hold an SBR's own documents: update it (atf-server update on the server)"
     return None
 
 
@@ -116,6 +122,54 @@ def is_nfa_row(row):
     """A queued row for something other than a suppressor (SBR, SBS, AOW...)."""
     kind = (row.get("type") or "").strip().upper()
     return bool(kind) and kind != "SILENCER"
+
+
+# eForms' limits for one firearm's documents: 3 MB a file, 10 files (so 30 MB in all; docs/sbr-research.md).
+UPLOAD_MAX_MB, UPLOAD_MAX_FILES = 3, 10
+
+
+def row_documents(row):
+    """A queued SBR's (SBS's, AOW's) own supporting documents: [{"path", "description"}]. Saved in the row as JSON text
+    ("" = none). ValueError if that text isn't such a list (the file was edited by hand)."""
+    text = (row.get("documents") or "").strip()
+    if not text:
+        return []
+    docs = json.loads(text)  # JSONDecodeError is a ValueError
+    if not isinstance(docs, list) or not all(isinstance(d, dict) and str(d.get("path") or "").strip()
+                                             and str(d.get("description") or "").strip() for d in docs):
+        raise ValueError("not a list of documents")
+    return [{"path": str(d["path"]), "description": str(d["description"])} for d in docs]
+
+
+def documents_text(docs):
+    """row_documents the other way round: what a row's documents column holds."""
+    return json.dumps(docs, ensure_ascii=False) if docs else ""
+
+
+def document_problem(path):
+    """Why eForms wouldn't take this file as a firearm's document (missing, type, size), else None."""
+    p = Path(str(path))
+    if not p.is_file():
+        return "file not found"
+    if upload_type_problem(p):
+        return upload_type_problem(p)
+    return f"over {UPLOAD_MAX_MB} MB (the portal's limit per file)" if p.stat().st_size > UPLOAD_MAX_MB * 1024 * 1024 else None
+
+
+def _row_document_problems(row):
+    """What's wrong with a queued SBR's own documents, [] = fine."""
+    try:
+        docs = row_documents(row)
+    except ValueError:
+        return ["its documents can't be read: choose them again (Edit or remove a queued item)"]
+    probs = [f"document {Path(d['path']).name}: {document_problem(d['path'])}" for d in docs if document_problem(d["path"])]
+    files = [Path(x) for x in [d["path"] for d in docs] + [(row.get("photo") or "").strip()] if x] if docs else []
+    names = [p.name.lower() for p in files]
+    if len(set(names)) < len(names):  # each upload waits until the portal lists its name
+        probs.append("two of its documents have the same file name: rename one")
+    if len(files) > UPLOAD_MAX_FILES:
+        probs.append(f"{len(files)} documents: the portal takes {UPLOAD_MAX_FILES} per firearm, the markings photo included")
+    return probs
 
 
 def nfa_row_problems(row):
@@ -129,8 +183,9 @@ def nfa_row_problems(row):
     probs = [f"{row['serial_number']}: {what} is missing" for key, what in need if not (row.get(key) or "").strip()]
     if re.search(r"\bMULTI\b", row.get("caliber", ""), re.I):
         probs.append(f"{row['serial_number']}: caliber must be ONE caliber (put MULTI in the description)")
-    if len(row.get("description", "")) > 120:
-        probs.append(f"{row['serial_number']}: description is over 120 characters (the portal's limit)")
+    if len(row.get("description", "")) > DESCRIPTION_MAX:
+        probs.append(f"{row['serial_number']}: description is over {DESCRIPTION_MAX} characters (the Form 1 PDF eForms makes "
+                     f"prints only the first {DESCRIPTION_MAX})")
     photo = (row.get("photo") or "").strip()
     if photo and not Path(photo).is_file():
         probs.append(f"{row['serial_number']}: markings photo not found ({Path(photo).name})")
@@ -138,7 +193,8 @@ def nfa_row_problems(row):
         probs.append(f"{row['serial_number']}: markings photo: {upload_type_problem(photo)}")
     elif photo and Path(photo).stat().st_size > 3 * 1024 * 1024:
         probs.append(f"{row['serial_number']}: markings photo is over 3 MB (the portal's limit per file)")
-    why = nfa_server_problem()
+    probs += [f"{row['serial_number']}: {p}" for p in _row_document_problems(row)]
+    why = nfa_server_problem(documents=bool((row.get("documents") or "").strip()))
     if why:
         probs.append(f"{row['serial_number']}: {why}")
     return probs
@@ -217,7 +273,7 @@ def add_queued(new_rows):
     Other NFA items (is_nfa_row) carry NFA_QUEUE_COLS too (on a server: one with API NFA_SERVER_API or newer)."""
     if server_settings():
         nfa = any(is_nfa_row(r) for r in new_rows)
-        why = nfa_server_problem() if nfa else None
+        why = nfa_server_problem(documents=any(r.get("documents") for r in new_rows)) if nfa else None
         if why:
             raise ServerReadOnly(f"Not added: {why}.")
         keys = ["serial_number", "caliber", "overall_length"] + (NFA_QUEUE_COLS if nfa else [])
@@ -270,6 +326,33 @@ def remove_queued(serial, version=None):
         _server_op("remove_queued", {"serial": serial, "version": version})
         return
     save_rows([r for r in load_rows() if not (r["serial_number"].upper() == serial.upper() and r["status"] == "")])
+
+
+def remove_queued_many(serials, versions=None):
+    """Take several queued rows out of the queue. This computer: one save, all or nothing (a serial that isn't queued
+    = ValueError, nothing removed). Server: one remove_queued per row; returns {serial: problem} for those that
+    failed, {} when all are gone. Once the server can't be reached the rest aren't tried (each would wait in vain)."""
+    versions = versions or {}
+    if server_settings():
+        import remote
+        failed = {}
+        for n, s in enumerate(serials):
+            try:
+                _server_op("remove_queued", {"serial": s, "version": versions.get(s)})
+            except remote.Unreachable as e:
+                failed[s] = str(e)
+                failed.update({x: "not tried (server unreachable)" for x in serials[n + 1:]})
+                break
+            except (remote.ServerError, ServerReadOnly) as e:
+                failed[s] = str(e)
+        return failed
+    rows = load_rows()
+    gone = {s.upper() for s in serials}
+    missing = gone - {r["serial_number"].upper() for r in rows if r["status"] == ""}
+    if missing:
+        raise ValueError(f"not queued: {', '.join(sorted(missing, key=serial_key))}")
+    save_rows([r for r in rows if not (r["status"] == "" and r["serial_number"].upper() in gone)])
+    return {}
 
 
 def serials_in(spec, rows):
@@ -557,7 +640,7 @@ def _server_op(name, body):
     try:
         return _server().post(f"/api/ops/{name}", dict(body, request_id=uuid.uuid4().hex))
     except remote.Unreachable as e:
-        raise remote.ServerError(f"Not saved: your server can't be reached. {e}")
+        raise remote.Unreachable(f"Not saved: your server can't be reached. {e}")
     finally:
         _FETCHED.clear()  # the next read shows what the server has now
 
@@ -747,8 +830,9 @@ def move_to_server(try_only=False, progress=lambda text: None):
     import remote
     if not server_settings():
         raise remote.ServerError("Connect to your server first (Settings > Where your inventory lives).")
-    if any(is_nfa_row(r) for r in _read_csv(SUPP)):
-        why = nfa_server_problem()
+    queue = [r for r in _read_csv(SUPP) if is_nfa_row(r)]
+    if queue:
+        why = nfa_server_problem(documents=any(r.get("documents") for r in queue))
         if why:
             raise ServerReadOnly(f"Your queue has an SBR or other NFA item and {why}. Nothing was moved.")
     server = _server()
@@ -3430,9 +3514,11 @@ def _row_context(trust, item):
                     for d in trust.get("docs") or []]}
     if is_nfa_row(item):  # an SBR etc.: the receiver's own maker/model, typed as "not in the list" (see mapping.yaml)
         photo = item.get("photo", "").strip()
+        # its own documents only: the settings' docs describe making a suppressor (issue #19)
+        own = row_documents(item) + ([{"path": photo, "description": "PHOTO OF RECEIVER MARKINGS"}] if photo else [])
         ctx.update({"model": item["model"] or "N/A", "description": item.get("description", ""),
-                    "docs": ctx["docs"] + ([{"doc_path": photo, "doc_desc": "PHOTO OF RECEIVER MARKINGS",
-                                             "doc_file": json.dumps(Path(photo).name)}] if photo else [])})
+                    "docs": [{"doc_path": d["path"], "doc_desc": d["description"], "doc_file": json.dumps(Path(d["path"]).name)}
+                             for d in own]})
     ctx.update({"nfa": "yes" if is_nfa_row(item) else "", "product_type": (item.get("type") or "SILENCER").upper(),
                 "mfr_code": item.get("mfr_code") or ("" if is_nfa_row(item) else "FMI"), "_found": {}, "mfr_country": _mfr_country(item.get("mfr_country")),
                 "unit": item.get("unit") or "CALIBER", "barrel_length": item.get("barrel_length", "")})

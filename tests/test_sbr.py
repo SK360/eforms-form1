@@ -11,7 +11,7 @@ def sbr(**over):
     row = {"serial_number": "XYZ123", "type": "SHORT BARRELED RIFLE", "mfr_code": "AP2", "mfr_name": "EXAMPLE ARMS LLC",
            "mfr_address": "1 FACTORY RD, ANYTOWN, OH 45000", "mfr_country": "UNITED STATES", "model": "M4E1",
            "caliber": "5.56", "unit": "CALIBER", "barrel_length": "10.3", "overall_length": "30",
-           "description": "RECEIVER MARKED MULTI", "photo": "", "status": ""}
+           "description": "RECEIVER MARKED MULTI", "photo": "", "documents": "", "status": ""}
     row.update(over)
     return row
 
@@ -42,7 +42,8 @@ def test_sbr_needs_every_marking_and_one_caliber(configured, tmp_path):
     assert atf.nfa_row_problems(sbr(mfr_code="")) == []                                  # eForms finds the code by name
     probs = " ".join(atf.nfa_row_problems(sbr(mfr_name="", barrel_length="", caliber="MULTI")))
     assert "manufacturer's name" in probs and "barrel length" in probs and "ONE caliber" in probs
-    assert "120" in " ".join(atf.nfa_row_problems(sbr(description="X" * 121)))
+    assert atf.nfa_row_problems(sbr(description="X" * 100)) == []                        # eForms' PDF prints only 100
+    assert "over 100 characters" in " ".join(atf.nfa_row_problems(sbr(description="X" * 101)))
     assert "not found" in " ".join(atf.nfa_row_problems(sbr(photo=str(tmp_path / "nope.jpg"))))
     big = tmp_path / "big.jpg"
     big.write_bytes(b"x" * (3 * 1024 * 1024 + 1))
@@ -149,9 +150,10 @@ def test_menu_adds_an_sbr_and_refuses_multi(configured, answers, screen):
         return "5.56"
     answers(pick("Add suppressors"), pick("An SBR"), pick("Short Barreled Rifle"), "XYZ123", "Example Arms LLC",
             "Anytown, OH", lambda kw: kw["default"], "m4e1", caliber, "10.3", "30", "receiver marked multi",
-            "", True, lambda kw: "quit")
+            "", False, True, lambda kw: "quit")
     ui.menu()
     row = atf.load_rows()[0]
+    assert row["documents"] == "" and "Documents: none (optional)" in screen.getvalue()
     assert seen["multi"].startswith("One caliber")
     assert (row["type"], row["mfr_code"], row["mfr_name"], row["mfr_address"], row["model"], row["caliber"], row["barrel_length"],
             row["photo"]) == ("SHORT BARRELED RIFLE", "", "EXAMPLE ARMS LLC", "ANYTOWN, OH", "M4E1", "5.56", "10.3", "")
@@ -170,7 +172,7 @@ def test_menu_edits_every_marking_of_a_queued_sbr(configured, answers, screen):
     answers(pick("Edit or remove a queued item"), pick("XYZ123"), menu_items, "sig sauer inc.", lambda kw: "quit")
     ui.menu()
     for item in ("Change the manufacturer", "Change the model", "Change the description", "Change the barrel length",
-                 "Change the manufacturer's city and state", "Change the markings photo"):
+                 "Change the manufacturer's city and state", "Change the markings photo", "Change its documents"):
         assert item in seen["items"], item
     row = atf.load_rows()[0]
     # saved uppercased like Add does; the code from the old name's lookup is dropped so filing looks the new one up
@@ -486,3 +488,93 @@ def test_an_sbr_form_never_matches_a_suppressor_with_the_same_serial(configured)
     assert rep["queued"] == [] and [r["serial"] for r in rep["other"]] == ["XYZ123"]
     assert atf.record_in_process([in_process_rec("XYZ123", "4000001")]) == []
     assert atf.load_rows()[0]["status"] == ""
+
+
+# ---------- each SBR's own documents (issue #19) ----------
+
+def doc(folder, name="SBR plans.pdf", description="PLANS FOR THIS BUILD", size=1):
+    path = folder / "files" / name
+    path.write_bytes(b"x" * size)
+    return {"path": str(path), "description": description}
+
+
+def uploads(row):
+    atf.stamp_5320(row, TODAY)
+    return [s.split("upload #file-upload ")[1] for s in dry_steps(row).splitlines() if "upload #file-upload " in s]
+
+
+def test_an_sbr_never_gets_the_suppressor_documents(configured):
+    t = atf.load_trust()
+    printer, trust_doc = t["docs"][0]["path"], t["files"]["trust_document"]
+    queue(("S1", "9"))
+    assert uploads(atf.load_rows()[0]) == [printer, trust_doc]
+    assert uploads(add_sbr()) == [trust_doc]                         # nothing but the trust document
+
+
+def test_each_sbr_uploads_its_own_documents_and_photo(configured):
+    plans, parts, photo = doc(configured), doc(configured, "Pièces  2.docx", "PARTS LIST"), doc(configured, "markings.jpg")["path"]
+    trust_doc = atf.load_trust()["files"]["trust_document"]
+    atf.add_queued([sbr(documents=atf.documents_text([plans, parts]), photo=photo), sbr(serial_number="XYZ124")])
+    one, two = atf.load_rows()                                       # through the CSV: quotes, accents, double spaces
+    assert atf.row_documents(one) == [plans, parts] and atf.nfa_row_problems(one) == []
+    assert uploads(one) == [plans["path"], parts["path"], photo, trust_doc]
+    assert "fill #description PARTS LIST" in dry_steps(one)
+    assert uploads(two) == [trust_doc]
+
+
+def test_bad_documents_stop_an_sbr_before_the_browser(configured):
+    def probs(*docs, **over):
+        return " ".join(atf.nfa_row_problems(sbr(documents=atf.documents_text(list(docs)), **over)))
+    good = doc(configured)
+    assert probs(good) == ""
+    assert "gone.pdf: file not found" in probs({"path": str(configured / "gone.pdf"), "description": "X"})
+    assert "doesn't take .png" in probs(doc(configured, "a.png"))
+    assert "over 3 MB" in probs(doc(configured, "big.pdf", size=3 * 1024 * 1024 + 1))
+    assert "same file name" in probs(good, good)
+    assert "same file name" in probs(good, photo=good["path"])
+    many = [doc(configured, f"{n}.pdf") for n in range(10)]
+    assert probs(*many) == "" and "11 documents" in probs(*many, photo=doc(configured, "m.jpg")["path"])
+    for broken in ("plans.pdf", '{"path": "x"}', '[{"path": "x"}]', "[1]"):
+        assert "can't be read" in " ".join(atf.nfa_row_problems(sbr(documents=broken)))
+
+
+def test_menu_adds_an_sbr_with_its_own_documents(configured, answers, screen):
+    from conftest import pick, ui
+    plans, seen = doc(configured), {}
+
+    def second(kw):
+        seen["twice"], seen["png"] = kw["validate"](plans["path"]), kw["validate"](doc(configured, "a.png")["path"])
+        return doc(configured, "parts.docx")["path"]
+    answers(pick("Add suppressors"), pick("An SBR"), pick("Short Barreled Rifle"), "XYZ123", "Example Arms LLC", "Anytown, OH",
+            lambda kw: kw["default"], "m4e1", "5.56", "10.3", "30", "", "",
+            True, f"'{plans['path']}'", "plans for this build", True, second, "parts list", False, True, lambda kw: "quit")
+    ui.menu()
+    assert [(d["path"].rsplit("files", 1)[1][1:], d["description"]) for d in atf.row_documents(atf.load_rows()[0])] == [
+        ("SBR plans.pdf", "PLANS FOR THIS BUILD"), ("parts.docx", "PARTS LIST")]
+    assert "already has a file" in seen["twice"] and ".png" in seen["png"]
+    assert "PLANS FOR THIS BUILD, PARTS LIST" in " ".join(screen.getvalue().split())
+
+
+def test_menu_adds_and_removes_a_queued_sbrs_documents(configured, answers, screen):
+    from conftest import pick, ui
+    add_sbr()
+    plans = doc(configured)
+    answers(pick("Edit or remove a queued item"), pick("XYZ123"), pick("Change its documents"), pick("Add a document"),
+            plans["path"], "plans for this build", lambda kw: "quit")
+    ui.menu()
+    assert atf.row_documents(atf.load_rows()[0]) == [plans]
+    answers(pick("Edit or remove a queued item"), pick("XYZ123"), pick("Change its documents"), pick("Remove PLANS"), lambda kw: "quit")
+    ui.menu()
+    assert atf.load_rows()[0]["documents"] == ""
+
+
+def test_the_confirmation_says_which_documents_go_with_what(configured, answers, screen, monkeypatch):
+    from conftest import pick, ui
+    queue(("S1", "9"))
+    atf.add_queued([sbr(documents=atf.documents_text([doc(configured)])), sbr(serial_number="XYZ124")])
+    monkeypatch.setattr(atf, "file_rows", lambda *a: pytest.fail("not confirmed: must not file"))
+    answers(pick("File"), "all", False, False, lambda kw: "quit")
+    ui.menu()
+    out = " ".join(screen.getvalue().replace("│", " ").split())
+    assert "documents: PLANS FOR THIS BUILD" in out and "documents: none" in out
+    assert "Documents with each suppressor: 3D PRINTER" in out and "SBR plans.pdf" not in out

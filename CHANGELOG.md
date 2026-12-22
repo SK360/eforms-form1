@@ -7,6 +7,34 @@ To update: from the next version on, the menu offers **⬆ Update to version …
 Git, `git pull` in the folder, then run `./install.sh` (Windows: `.\install.cmd`) again in case the requirements
 changed. Without Git, download the new release's ZIP and copy your `data`, `forms` and `out` folders into the new copy.
 
+## 1.7.6 (2026-12-22)
+
+### Fixed
+- **An SBR, SBS or AOW no longer gets your suppressor documents** ([#19](https://github.com/SK360/eforms-form1/issues/19),
+  thanks ajtish). The supporting documents in Settings used to be uploaded with every Form 1, so an SBR was sent
+  with the paperwork for making a suppressor. They now go with suppressors only. **If you have an SBR queued and did
+  want a document sent with it, add it to that SBR (below).**
+- **An SBR's description can be 100 characters at most** (it was 120). The Form 1 PDF eForms makes prints only the
+  first 100, as already fixed for suppressors in 1.6.2. A queued SBR with a longer one must be shortened before filing.
+
+### New
+- **Each SBR, SBS or AOW can have its own documents.** Optional: choose them when you add it, or later with Edit or
+  remove a queued item > Change its documents. Files eForms won't take (wrong type, over 3 MB, more than 10) are
+  caught right there. The markings photo works as before.
+- The confirmation before filing says which documents go with each SBR and with the suppressors.
+- **Remove several queued items at once.** Edit or remove a queued item > **Several at once** now also offers **Remove
+  them from the queue**: tick them (space ticks one, `a` ticks all), check the list of serials, confirm. Pending,
+  filed and approved items can't be removed.
+
+### Inventory server
+- Update the server too if you use one (`atf-server update`): an older server can't hold an SBR's own documents, and
+  the helper says so instead of losing them. Everything else keeps working with it. The documents themselves stay on
+  your computer; the server only keeps where they are, so file that SBR from the computer that has them.
+
+### Tested
+- In the automatic tests. **Not yet tried on eForms: an SBR filed with its own documents.** If you're the first, do a
+  practice run (Advanced > Practice run) and check its documents on eForms before filing.
+
 ## 1.7.5 (2026-12-11)
 
 ### Fixed

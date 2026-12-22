@@ -250,6 +250,27 @@ def test_edit_several_cancelled_or_not_queued_saves_nothing(configured, answers,
     assert [r["caliber"] for r in atf.load_rows()] == ["22", "9", "9", "9"]
 
 
+@pytest.mark.parametrize("sure", [True, False])
+def test_remove_several_queued_at_once(configured, answers, screen, sure):
+    _inventory_rows()
+    answers(pick("Edit or remove"), pick("Several at once"), lambda kw: [c.value for c in kw["choices"]],
+            pick("Remove them"), sure, QUIT)
+    before = [r["serial_number"] for r in atf.load_rows()]
+    queued = [r["serial_number"] for r in atf.load_rows() if r["status"] == ""]
+    ui.menu()
+    left = [r["serial_number"] for r in atf.load_rows()]
+    assert len(queued) > 1 and left == ([s for s in before if s not in queued] if sure else before)
+    assert all(s in screen.getvalue() for s in queued)
+
+
+def test_remove_many_is_all_or_nothing(configured):
+    _inventory_rows()
+    before = atf.load_rows()
+    with pytest.raises(ValueError, match="not queued: T10"):
+        atf.remove_queued_many(["T11", "T10"])                                                  # T10 is filed: locked
+    assert atf.load_rows() == before
+
+
 def test_open_approved_pdf(configured, answers, screen, monkeypatch):
     _inventory_rows()
     folder = atf.OUT / "approved"

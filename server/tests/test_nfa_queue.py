@@ -16,7 +16,8 @@ def sbr(**over):
     row = {"serial_number": "XYZ123", "caliber": "5.56", "overall_length": "30", "type": "SHORT BARRELED RIFLE",
            "mfr_code": "", "mfr_name": "EXAMPLE ARMS LLC", "mfr_address": "ANYTOWN, OH", "mfr_country": "UNITED STATES",
            "model": "M4E1", "barrel_length": "10.3", "unit": "CALIBER", "description": "RECEIVER MARKED MULTI",
-           "photo": "C:\\Users\\me\\markings.jpg"}
+           "photo": "C:\\Users\\me\\markings.jpg",
+           "documents": '[{"path": "C:\\\\Users\\\\me\\\\my  plans.pdf", "description": "PLANS"}]'}
     row.update(over)
     return row
 
@@ -37,7 +38,7 @@ def test_migration_5_adds_the_queue_columns_empty_for_suppressors(data_dir):
         c.execute("COMMIT")
     c.execute("INSERT INTO suppressors (serial, caliber, overall_length, updated_at, updated_by) VALUES ('S1', '9', '12', 'x', 'x')")
     db.migrate(c, data_dir / "backups")
-    assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 5
+    assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 6
     r = db.row(c, "S1")
     assert {k: r[k] for k in db.NFA_QUEUE_COLS} == {k: "" for k in db.NFA_QUEUE_COLS} and not db.is_nfa(r)
     assert list((data_dir / "backups").glob("*.db"))
@@ -55,7 +56,9 @@ def test_an_sbr_is_queued_and_edited_with_its_markings(filled):
 
 
 @pytest.mark.parametrize("change, why", [({"type": "BAZOOKA"}, "unknown firearm type"), ({"barrel_length": "ten"}, "barrel length"),
-                                         ({"unit": "MM"}, "CALIBER or GAUGE"), ({"description": "X" * 121}, "too long")])
+                                         ({"unit": "MM"}, "CALIBER or GAUGE"), ({"description": "X" * 121}, "too long"),
+                                         ({"documents": "plans.pdf"}, "list of files"), ({"documents": '[{"path": "x"}]'}, "list of files"),
+                                         ({"documents": '"' + "x" * 10000 + '"'}, "too long")])
 def test_bad_markings_are_refused(filled, change, why):
     with pytest.raises(db.Refused, match=why):
         op(filled, "add_queued", rows=[sbr(**change)])
@@ -105,3 +108,24 @@ def test_import_and_export_carry_the_markings(conn, data_dir):
 
 def test_export_of_suppressors_only_keeps_the_old_header(filled):
     assert db.export_csv(filled).splitlines()[0] == ",".join(db.COLS)
+
+
+def test_a_queued_sbr_survives_the_step_to_schema_6(data_dir):
+    """A server already holding SBRs (schema 5) keeps them; they start without documents of their own."""
+    data_dir.mkdir()
+    c = db.connect(data_dir / "inventory.db")
+    for v in range(1, 6):
+        c.execute("BEGIN")
+        for statement in db._statements(db.MIGRATIONS[v]):
+            c.execute(statement)
+        c.execute(f"PRAGMA user_version = {v}")
+        c.execute("COMMIT")
+    c.execute("INSERT INTO suppressors (serial, caliber, overall_length, type, model, updated_at, updated_by) "
+              "VALUES ('XYZ123', '5.56', '30', 'SHORT BARRELED RIFLE', 'M4E1', 'x', 'x')")
+    db.migrate(c, data_dir / "backups")
+    r = db.row(c, "XYZ123")
+    assert (r["model"], r["documents"]) == ("M4E1", "") and db.is_nfa(r)
+    assert list((data_dir / "backups").glob("*schema-6*.db"))
+    docs = sbr()["documents"]
+    assert op(c, "edit_queued", serial="XYZ123", changes={"documents": docs})["rows"][0]["documents"] == docs
+    c.close()
