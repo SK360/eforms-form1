@@ -44,6 +44,58 @@ def test_records_zip_only_when_something_changed(configured):
     assert sorted(p.name for p in (atf.OUT / "backups").glob("records-*.zip")) == ["records-2026-11-17.zip", "records-2026-11-18.zip"]
 
 
+def zipped(path, name="data/suppressors.csv"):
+    with zipfile.ZipFile(path) as z:
+        return z.read(name).decode("utf-8"), z.getinfo(name).date_time
+
+
+def test_a_records_zip_does_not_show_builds(configured, tmp_path):
+    """No dated copy may show when something was built (the user's rule): a build makes no ZIP, and one made for
+    another change doesn't mention it. The current builds are in one undated file."""
+    usb = tmp_path / "USB"
+    usb.mkdir()
+    set_folder(usb)
+    queue(("S1", "9", "approved"), ("S2", "9", "approved"))
+    (atf.DATA / "suppressors.moved-to-server-2026-10-28.csv").write_text("serial_number,built\nS1,yes\n", encoding="utf-8")
+    atf.run_backups(now=DAY1)
+    folders = [atf.OUT / "backups", usb / atf.BACKUP_DIR / "records"]
+    atf.record_builds({"S1": "PCC Short"})
+    res = atf.run_backups(now=DAY2)
+    assert res["records"] is None and [len(list(f.glob("records-*.zip"))) for f in folders] == [1, 1]
+    copies = [atf.OUT / "backups" / "builds.csv", usb / atf.BACKUP_DIR / "files" / "out" / "backups" / "builds.csv"]
+    assert [c.read_text(encoding="utf-8") for c in copies] == ["serial_number,design\nS1,PCC Short\n"] * 2
+    times = [c.stat().st_mtime for c in copies]
+    assert "PCC Short" in (usb / atf.BACKUP_DIR / "files" / "data" / "suppressors.csv").read_text(encoding="utf-8")   # undated: complete
+    atf.record_builds({"S2": "Rimfire"})
+    atf.add_queued([{"serial_number": "S3", "caliber": "9", "overall_length": "12"}])
+    assert atf.run_backups(now=DAY2)["records"]
+    for folder in folders:
+        text, when = zipped(folder / "records-2026-11-18.zip")
+        assert "S3" in text and "PCC" not in text and "built" not in text and "design" not in text and when == (2026, 11, 18, 0, 0, 0)
+        with zipfile.ZipFile(folder / "records-2026-11-18.zip") as z:
+            assert not [n for n in z.namelist() if "moved-to-server" in n or "builds" in n]
+    assert [c.stat().st_mtime for c in copies] == times and "S2,Rimfire" in copies[0].read_text(encoding="utf-8")
+
+
+def test_builds_come_back_after_putting_a_zip_back(configured):
+    queue(("S1", "9", "approved"), ("S2", "9", "approved"), ("S3", "9", "filed"))
+    atf.record_builds({"S1": "PCC Short"})
+    dest = atf.run_backups(now=DAY1)["records"]
+    atf.record_builds({"S2": "Rimfire"})
+    atf.run_backups(now=DAY1)
+    atf.SUPP.write_text(zipped(dest)[0], encoding="utf-8")                          # what the README says to do
+    atf.run_backups(now=DAY2)                                                       # the copy isn't emptied by it
+    want = {"S1": "PCC Short", "S2": "Rimfire"}
+    builds = lambda rows: {r["serial_number"]: r["design"] for r in rows if atf.is_built(r)}  # noqa: E731
+    assert builds(atf.load_rows()) == want and builds(atf.local_for_move()[0]) == want
+    atf.save_rows(atf.load_rows())                                                  # written into the inventory by the next change
+    assert "S2" in atf.SUPP.read_text(encoding="utf-8") and "Rimfire" in atf.SUPP.read_text(encoding="utf-8")
+    atf.clear_build("S1")
+    atf.run_backups(now=DAY2)
+    assert builds(atf.load_rows()) == {"S2": "Rimfire"}
+    assert atf._builds_copy_path().read_text(encoding="utf-8") == "serial_number,design\nS2,Rimfire\n"
+
+
 def test_only_the_newest_records_zips_are_kept(configured, monkeypatch):
     monkeypatch.setattr(atf, "BACKUP_KEEP_DAYS", 2)
     queue(("S1", "9"))

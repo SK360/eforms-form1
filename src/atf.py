@@ -205,11 +205,23 @@ def load_rows():
         rows = [dict(r) for r in _server_inventory()[0]]
     else:
         with SUPP.open(newline="", encoding="utf-8-sig") as f:  # -sig: tolerate a BOM (Excel on Windows)
-            rows = list(csv.DictReader(f))
+            rows = _with_builds(list(csv.DictReader(f)))
     for r in rows:
         for c in QUEUE_COLS:  # older files have fewer columns
             r[c] = (r.get(c) or "").strip()
         r["status"] = r["status"].lower()
+    return rows
+
+
+def _with_builds(rows):
+    """Rows read from an inventory file without a "built" column (one put back from a dated records ZIP, which leaves
+    the builds out) get their builds from the undated copy (_save_builds_copy); the next save writes them."""
+    if rows and "built" not in rows[0]:
+        builds = {r["serial_number"].upper(): r["design"] for r in _read_csv(_builds_copy_path())}
+        for r in rows:
+            serial = (r.get("serial_number") or "").strip().upper()
+            if serial in builds and (r.get("status") or "").strip().lower() == "approved":
+                r.update(built="yes", design=builds[serial])
     return rows
 
 
@@ -608,7 +620,8 @@ def server_status():
 def save_server_backup(keep=5):
     """Fetch one file with everything on the server (database + every approval PDF) into out/server-backups/, so a
     copy exists off the server (its own daily backups sit on its own disk, without the PDFs). Keeps the newest
-    `keep`. Returns the file; remote.ServerError if the server can't be reached or is too old."""
+    `keep`. The builds aren't in that dated file: builds.csv beside it (undated, `restore` reads it) has the
+    current ones. Returns the file; remote.ServerError if the server can't be reached or is too old."""
     import zipfile
     data = _server().backup()
     folder = OUT / "server-backups"
@@ -627,6 +640,7 @@ def save_server_backup(keep=5):
     tmp.replace(dest)
     for old in sorted(folder.glob("atf-inventory-backup-*.zip"))[:-keep]:
         old.unlink()
+    _write_builds(folder / "builds.csv", load_rows())
     return dest
 
 
@@ -770,7 +784,7 @@ def _move_aside(path, word):
 def local_for_move():
     """This computer's own inventory, read from its files whatever mode it's in: (suppressors, sbrs, pdfs), the PDFs
     as {eform_id, serial, path} (out/approved/index.csv, plus files named after a serial that aren't in it)."""
-    sup = [{c: (r.get(c) or "").strip() for c in QUEUE_COLS} for r in _read_csv(SUPP)]
+    sup = [{c: (r.get(c) or "").strip() for c in QUEUE_COLS} for r in _with_builds(_read_csv(SUPP))]
     sbrs = [{c: (r.get(c) or "").strip() for c in SBR_COLS} for r in _read_csv(_sbrs_path())]
     folder = OUT / "approved"
     by_eform = {r["eform_id"]: r["serial_number"] for r in sup + sbrs if r["eform_id"]}
@@ -1129,7 +1143,9 @@ def export_inventory(dest=None):
 # The records (inventory, settings, filing log, approval index) live only in this folder. Two kinds of copy:
 #  - records ZIPs (a few KB: the CSV/YAML/JSON files only), out/backups/records-<date>.zip, written on a day the
 #    records changed (rewritten while they keep changing that day, so an earlier day survives a bad change); the
-#    newest BACKUP_KEEP_DAYS kept;
+#    newest BACKUP_KEEP_DAYS kept. They must not show WHEN something was built (the user's rule), so the inventory in
+#    them has no built/design columns and a change to those alone makes no ZIP. The current builds are kept in ONE
+#    undated copy instead, out/backups/builds.csv, which load_rows() uses when a ZIP's inventory was put back;
 #  - with a backup folder (`backup_folder` in trust.yaml: a USB drive, a cloud folder), everything is copied to
 #    <folder>/eForms Form 1 backup/files/ (data, forms, the approval PDFs, ...: only new or changed files, nothing is
 #    ever deleted there) plus the same records ZIPs in records/. A whole copy every day would not fit: the approval
@@ -1139,6 +1155,7 @@ BACKUP_KEEP_DAYS = 60
 BACKUP_DIR = "eForms Form 1 backup"
 BACKUP_STALE_DAYS = 7  # the home screen warns when the backup folder hasn't been reached for this long
 _BACKUP_SKIP = {"server.yaml", "server_cache.json", ".DS_Store"}  # the server pairing key (never copied) and a cache
+BUILD_COLS = ("built", "design")  # never in a dated copy
 _RECORD_SUFFIXES = (".csv", ".yaml", ".yml", ".json", ".jsonl")
 BACKUP_README = """eForms Form 1 helper: backup
 
@@ -1151,6 +1168,8 @@ records/  just the records (inventory, settings, filing log), one ZIP for each d
 To put it back on a new computer: install the helper, then copy the data, forms and out folders from files/ into
 the helper's folder. Choose the files from files/elsewhere again in Settings (or put them back where they were).
 To go back to an earlier day's records, unzip one from records/ into the helper's folder (replace when asked).
+Those ZIPs don't say what you've built (so they can't show when): the helper fills that in again from
+out/backups/builds.csv, which always holds just the current builds.
 
 This holds personal files (fingerprints, photo, trust document, signed 5320.23s): keep it private.
 """
@@ -1209,12 +1228,72 @@ def _backup_sources(trust):
 
 
 def _signature(files):
+    """Changes when a file does: by size and time, but the inventory in a records ZIP (given as its content, see
+    _records) by that content, so that recording a build isn't a change."""
     import hashlib
     h = hashlib.sha256()
-    for p, name in files:
+    for p, name, *data in files:
+        if data and data[0] is not None:
+            h.update(f"{name}\0{hashlib.sha256(data[0]).hexdigest()}\n".encode("utf-8"))
+            continue
         st = p.stat()
         h.update(f"{name}\0{st.st_size}\0{st.st_mtime_ns}\n".encode("utf-8"))
     return h.hexdigest()
+
+
+def _without_builds(path):
+    """An inventory CSV's bytes without the BUILD_COLS columns (gone, not empty: see _with_builds)."""
+    import io
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        rows = list(csv.reader(f))
+    drop = {i for i, c in enumerate(rows[0]) if c.strip().lower() in BUILD_COLS} if rows else set()
+    out = io.StringIO()
+    csv.writer(out).writerows([v for i, v in enumerate(r) if i not in drop] for r in rows)
+    return out.getvalue().encode("utf-8")
+
+
+def _records(files):
+    """What a records ZIP holds, from _backup_sources: (path, name, content or None = as it is). Not the inventory
+    files a move to or from a server set aside (suppressors.<moved...>.csv): they have builds, and never change."""
+    out = []
+    for p, name in files:
+        if name == "data/suppressors.csv":
+            out.append((p, name, _without_builds(p)))
+        elif (name.endswith(_RECORD_SUFFIXES) and not name.startswith("elsewhere/")
+              and not (name.startswith("data/suppressors.") and name.endswith(".csv"))):
+            out.append((p, name, None))
+    return out
+
+
+def _builds_copy_path():
+    return OUT / "backups" / "builds.csv"
+
+
+def _write_builds(dest, rows):
+    """The current builds (serial, design) as one undated file: written only when they differ, and its file time is
+    always the same, so that it doesn't say when either."""
+    import io
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(["serial_number", "design"])
+    w.writerows([r["serial_number"], r["design"]] for r in sorted(rows, key=lambda r: serial_key(r["serial_number"])) if is_built(r))
+    data = out.getvalue().encode("utf-8")
+    if dest.exists() and dest.read_bytes() == data:
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".tmp")
+    tmp.write_bytes(data)
+    fixed = datetime(2020, 1, 1).timestamp()
+    os.utime(tmp, (fixed, fixed))
+    os.replace(tmp, dest)
+
+
+def _save_builds_copy(dest):
+    """Keep `dest` up to date with this computer's inventory. Left alone when that's missing, empty or without a
+    "built" column (just put back from a records ZIP): then the copy is what the builds come back from."""
+    rows = [] if server_settings() else _read_csv(SUPP)
+    if rows and "built" in rows[0]:
+        _write_builds(dest, load_rows())
 
 
 def _backup_state_path():
@@ -1243,8 +1322,14 @@ def _records_zip(folder, records, today):
     dest = folder / f"records-{today}.zip"
     tmp = folder / f"records-{today}.zip.tmp"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-        for p, name in records:
-            z.write(p, name)
+        for p, name, data in records:
+            if data is None:
+                z.write(p, name)
+            else:  # dated like the ZIP: the file's own time could be that of a build
+                info = zipfile.ZipInfo(name, tuple(int(n) for n in today.split("-")) + (0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o600 << 16
+                z.writestr(info, data)
     with zipfile.ZipFile(tmp) as z:
         if z.testzip() is not None or len(z.namelist()) != len(records):
             raise OSError("the records backup didn't read back")
@@ -1296,9 +1381,10 @@ def run_backups(force=False, now=None):
         except FileNotFoundError:
             trust = {}
         files = _backup_sources(trust)
-        records = [(p, name) for p, name in files if name.endswith(_RECORD_SUFFIXES) and not name.startswith("elsewhere/")]
+        records = _records(files)
         if not records:
             return res
+        _save_builds_copy(_builds_copy_path())
         state = _backup_state()
         rsig = _signature(records)
         if rsig != state.get("records"):
@@ -1315,7 +1401,10 @@ def run_backups(force=False, now=None):
             fsig = _signature(files)
             if force or fsig != state.get("folder_sig") or state.get("folder") != str(root):
                 res["copied"] = _mirror(files, root)
-                _records_zip(root / "records", records, today)
+                _save_builds_copy(root / "files" / "out" / "backups" / "builds.csv")
+                if rsig != state.get("folder_records") or state.get("folder") != str(root):  # not for a build alone
+                    _records_zip(root / "records", records, today)
+                    state["folder_records"] = rsig
                 readme = root / "README.txt"
                 text = BACKUP_README.format(keep=BACKUP_KEEP_DAYS)
                 if not readme.exists() or readme.read_text(encoding="utf-8", errors="replace") != text:
@@ -1861,18 +1950,48 @@ def _set_pending(rows, idx, length, force=False):
     save_rows(rows)
 
 
+def _keep_trying(save, path, tries=6):
+    """save(), tried again for about 8 s while the file can't be written (open in Excel, a virus scanner, a cloud
+    folder). For what must be recorded after a form was submitted. The last failure is raised."""
+    for i in range(tries):
+        try:
+            return save()
+        except OSError as e:
+            if i == tries - 1:
+                raise
+            if not i:
+                emit("warn", f"{path.name} can't be saved right now ({e.strerror or e}). If it's open in Excel, close it: "
+                             "trying again for a few seconds...")
+            time.sleep(0.5 * (i + 1))
+
+
 def _set_filed(rows, idx, num):
-    """Record the application number (out/submissions.csv was written first). With a server: into the retry file,
-    then sent. Returns False if the server hasn't confirmed it yet (it stays in the retry file)."""
+    """Record the application number (after out/submissions.csv). With a server: into the retry file, then sent.
+    Returns False if the server hasn't confirmed it yet (it stays in the retry file). Raises if it couldn't be
+    recorded at all: the row is then still pending where it's kept."""
     import uuid
     rows[idx].update(status="filed", application_number=num)
     if not server_settings():
-        save_rows(rows)
+        _keep_trying(lambda: save_rows(rows), SUPP)
         return True
     serial = rows[idx]["serial_number"]
-    _outbox_add({"op": "mark_filed", "serial": serial, "number": num,
-                 "body": {"serial": serial, "application_number": num, "request_id": uuid.uuid4().hex}})
-    return not [e for e in outbox_replay() if e["serial"] == serial]
+    body = {"serial": serial, "application_number": num, "request_id": uuid.uuid4().hex}
+    try:
+        _keep_trying(lambda: _outbox_add({"op": "mark_filed", "serial": serial, "number": num, "body": body}), _outbox_path())
+    except OSError:  # no retry file: straight to the server (raises if that fails too)
+        _server().post("/api/ops/mark_filed", body)
+        _FETCHED.clear()
+        return True
+    try:
+        return not [e for e in outbox_replay() if e["serial"] == serial]
+    except OSError:  # sent or not, the entry is still in the retry file; sending it twice is harmless
+        return False
+
+
+def _logged(serial, number):
+    """True if out/submissions.csv already has this filing."""
+    return any((r.get("serial_number") or "").strip().upper() == serial.upper() and (r.get("application_number") or "").strip() == number
+               for r in _read_csv(OUT / "submissions.csv"))
 
 
 def resolve_pending(serial, number=None):
@@ -1881,7 +2000,8 @@ def resolve_pending(serial, number=None):
     rows = load_rows()
     i = next(n for n, r in enumerate(rows) if r["serial_number"].upper() == serial.upper())
     if number:
-        log_submission(rows[i], number)
+        if not _logged(rows[i]["serial_number"], number):  # it is, when only the inventory couldn't be saved at filing
+            log_submission(rows[i], number)
         if server_settings():
             _server_op("mark_filed", {"serial": rows[i]["serial_number"], "application_number": number})
             return
@@ -1894,8 +2014,38 @@ def resolve_pending(serial, number=None):
     save_rows(rows)
 
 
-def _submit(page, item, bad, rows, idx, length="", force=False):
-    """Opt-in: tick the certification and click Sign & Submit. You still enter the emailed code and your PIN."""
+def _record_filed(item, rows, idx, num, state):
+    """eForms confirmed the submission: say so first, then write it down, in the log AND in the inventory. One that
+    can't be written must not cost the other, nor hide the number. Sets state["unsaved"] if the inventory couldn't be."""
+    serial, log = item["serial_number"], OUT / "submissions.csv"
+    emit("done", f"SUBMITTED. eForms confirmed {serial}: application number {num}.", serial=serial, number=num)
+    logged = True
+    try:
+        _keep_trying(lambda: log_submission(item, num), log)
+        emit("step", f"Application number logged to {log}.")
+    except Exception as e:
+        logged = False
+        emit("warn", f"The filing log {log.name} couldn't be written ({str(e).splitlines()[0]}), so it has no line for {serial}.")
+    try:
+        if _set_filed(rows, idx, num):
+            emit("step", f"Row {idx + 1} marked filed.")
+        else:
+            emit("error", f"*** Your server hasn't recorded it yet: kept in {_outbox_path()} and sent again automatically. "
+                          "The batch stops here. ***")
+    except Exception as e:
+        state["unsaved"] = True
+        # The full number only when it's nowhere else: the screen gets shared.
+        where = "Its application number is in out/submissions.csv." if logged else f"Write down its application number: {num}."
+        emit("error", f"*** {serial} WAS SUBMITTED, but your inventory couldn't be saved ({str(e).splitlines()[0]}), so it still "
+                      f"says pending. Don't file it again. {where} Close the file if it's open in Excel, then use Resolve "
+                      "a pending row > It was filed. ***")
+
+
+def _submit(page, item, bad, rows, idx, length="", force=False, state=None):
+    """Opt-in: tick the certification and click Sign & Submit. You still enter the emailed code and your PIN.
+    state (a dict) tells the caller how far it got, also when this raises: "clicked" (Sign & Submit: it may be filed)
+    and "number" (eForms confirmed it: it IS filed, whatever happens to the records here)."""
+    state = {} if state is None else state
     if bad:
         emit("error", "*** NOT submitting: see the problem(s) above. ***"); return
     # Read-back above was clean: tick the verify box and move to the Certify page, where validation is reported.
@@ -1919,6 +2069,7 @@ def _submit(page, item, bad, rows, idx, length="", force=False):
     except Exception as e:
         emit("error", f"*** NOT submitting: PENDING couldn't be recorded ({str(e).splitlines()[0]}). Nothing was filed. ***")
         return
+    state["clicked"] = True
     page.locator("#signAndSubmit").click()
     emit("banner", "Signed & submitted. In the browser: enter the 6-digit code from your email and click Verify,\n"
                    "then enter your eForms PIN and click Submit. Waiting up to 15 min for the confirmation...")
@@ -1928,17 +2079,14 @@ def _submit(page, item, bad, rows, idx, length="", force=False):
         emit("error", f"*** No confirmation seen ({str(e).splitlines()[0]}). It MAY have been submitted. ***\n"
                       f"Row {idx + 1} is marked PENDING. Check the dashboard, then resolve it (menu: Resolve a pending row).")
         return
-    txt = page.locator(".modal, [role=dialog]").filter(has_text="successfully submitted").first.inner_text()
-    m = re.search(r"application number is:?\s*(\d+)", txt)
-    num = m.group(1) if m else "UNKNOWN"
-    log = log_submission(item, num)
-    if _set_filed(rows, idx, num):
-        emit("done", f"SUBMITTED. Application number {num} logged to {log}; row {idx + 1} marked filed.",
-             serial=item["serial_number"], number=num)
-    else:
-        emit("done", f"SUBMITTED. Application number {num} logged to {log}.", serial=item["serial_number"], number=num)
-        emit("error", f"*** Your server hasn't recorded it yet: kept in {_outbox_path()} and sent again automatically. "
-                      "The batch stops here. ***")
+    state["number"] = "UNKNOWN"
+    try:
+        txt = page.locator(".modal, [role=dialog]").filter(has_text="successfully submitted").first.inner_text()
+        m = re.search(r"application number is:?\s*(\d+)", txt)
+        state["number"] = m.group(1) if m else "UNKNOWN"
+    except Exception:
+        pass
+    _record_filed(item, rows, idx, state["number"], state)
     try:
         page.locator("#OkBtn").click(timeout=3000)
     except Exception:
@@ -4098,7 +4246,8 @@ def _affirm(page, args):
 
 
 def _file_one(page, args, trust, steps, rows, idx):
-    """Fill (and with --submit, submit) one row. Returns True if the row ended up marked filed.
+    """Fill (and with --submit, submit) one row. Returns True if eForms confirmed it (args.unsaved is set if the
+    inventory couldn't be saved then: the batch stops).
     On failure it waits for Enter and exits; the caller's finally logs out."""
     item = rows[idx]
     ctx_vals = _row_context(trust, item)
@@ -4121,12 +4270,15 @@ def _file_one(page, args, trust, steps, rows, idx):
             save_rows(rows)
     if bad:
         emit("error", f"\n*** {len(bad)} PROBLEM(S) (above): DO NOT tick the verification box. ***")
+    state = {}
     if args.submit:
         try:
-            _submit(page, item, bad, rows, idx, ctx_vals["overall_length"], force=getattr(args, "force", False))
+            _submit(page, item, bad, rows, idx, ctx_vals["overall_length"], force=getattr(args, "force", False), state=state)
         except Exception as e:
             emit("error", f"\n*** SUBMIT STEP FAILED: {str(e).splitlines()[0]} ***")
-            if rows[idx]["status"] == "pending":
+            if state.get("number"):
+                emit("error", f"{item['serial_number']} WAS SUBMITTED (application number {state['number']}). Don't file it again.")
+            elif state.get("clicked"):
                 emit("error", f"Sign & Submit may have gone through: row {idx + 1} is marked PENDING. Check the dashboard.")
             else:
                 emit("info", "Sign & Submit was not clicked; nothing was filed.")
@@ -4134,7 +4286,9 @@ def _file_one(page, args, trust, steps, rows, idx):
             sys.exit(1)
     else:
         emit("info", "\nFilled. REVIEW everything in the browser. Submit yourself. Not submitting.")
-    return rows[idx]["status"] == "filed"
+    if state.get("unsaved"):
+        args.unsaved = True
+    return bool(state.get("number"))
 
 
 def _start_form(page, portal, args, serial, first):
@@ -4204,7 +4358,7 @@ def file_rows(rows, todo, args):
             page = _wait_for_login(page, "Log in (MFA included) and wait for the eForms home page, then press Enter (the script opens the Form 1)... ")
         else:
             page = _wait_for_login(page, "Log in (MFA included), open a NEW Form 1 and stop on the applicant-type page (Trust/Individual choice). Without --auto-affirm, click the \"I affirm\" popup yourself. Then press Enter... ")
-        filed_now = {}
+        filed_now, args.unsaved = {}, False
         for n, idx in enumerate(todo):
             if not _start_form(page, portal, args, rows[idx]["serial_number"], first=not n):
                 break
@@ -4212,6 +4366,9 @@ def file_rows(rows, todo, args):
                 filed_now[rows[idx]["serial_number"]] = rows[idx].get("filed_date") or today
             elif args.submit:
                 emit("warn", f"Row {idx + 1} was not filed; stopping the batch.")
+                break
+            if getattr(args, "unsaved", False):
+                emit("warn", "Stopping the batch: the last filing isn't in your inventory yet.")
                 break
             if args.submit and outbox():
                 emit("warn", "A filing result hasn't reached your server yet; stopping the batch before the next row.")

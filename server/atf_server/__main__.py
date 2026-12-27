@@ -133,7 +133,8 @@ def main(argv=None):
                 saved, added = status.restore_backup(conn, args.file, folder)
             else:
                 saved, added = db.restore(conn, args.file, folder / "backups"), 0
-            print(f"Restored {Path(args.file).name}: {len(db.rows(conn))} suppressors, {len(db.sbrs(conn))} other NFA items"
+            built = sum(1 for r in db.rows(conn) if r["built"])
+            print(f"Restored {Path(args.file).name}: {len(db.rows(conn))} suppressors ({built} built), {len(db.sbrs(conn))} other NFA items"
                   + (f", {added} approval PDFs put back" if added else "") + f". The database before it: {saved}")
         elif args.cmd == "reset":
             n = len(db.rows(conn))

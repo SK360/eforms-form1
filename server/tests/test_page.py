@@ -86,7 +86,7 @@ def test_pair_and_browse(running, filled, engine, ca_fp):
         page.wait_for_selector("#dl")
         text = page.inner_text("#detailView")
         assert "No backup has been made yet" in page.inner_text("#problems") and "This server" in text
-        assert "27 ·" in text and page.get_attribute("#dl", "href") == "/api/backup" and page.locator("#upd").count() == 0
+        assert "27 ·" in text and page.get_attribute("#dl", "href") == "/api/backup?builds=1" and page.locator("#upd").count() == 0
         with page.expect_download() as got:
             page.click("#dl")
         assert got.value.suggested_filename.startswith("atf-inventory-backup-")

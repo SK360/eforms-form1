@@ -212,7 +212,12 @@ plain CLI, kept for debugging/scripting:
   only, all or nothing), clear_built, add_queued {rows}, edit_queued {serial, changes, version} (queued only;
   serial_number/caliber/overall_length), remove_queued. `version` given and stale = `Conflict` (409 + the rows as they
   are now); `request_id` seen before = the stored answer (table `requests`, schema 2). **Builds leave no record of
-  when** (the user's rule, 2026-10-28: "it could be self incriminating"): `PRIVATE_OPS` (set_built, clear_built)
+  when** (the user's rule, 2026-10-28: "it could be self incriminating"): anything with a DATE leaves builds out
+  (schema 7, 2026-12-27: `_log` drops built/design/version, `requests` keep serials only, every backup goes through
+  `copy_to` -> `_scrub`; the current builds are in one undated `backups/builds.csv` with a fixed file time, which
+  `restore` puts back: a builds.csv beside the backup first, else the same server's current ones, else the list inside a
+  page download; the page's `/api/backup?builds=1` includes one, the app's plain `/api/backup` doesn't: the user's
+  choice). `PRIVATE_OPS` (set_built, clear_built)
   write no history row, don't touch updated_at/updated_by, keep no request row, and the API doesn't log them
   (`PRIVATE_PATHS`); schema 3 deleted earlier ones and VACUUMed; `secure_delete` is on. Never add a build date,
   build log or build audit anywhere. `last_change` = a time-free counter in meta (`changes`, bumped by every
@@ -324,6 +329,14 @@ plain CLI, kept for debugging/scripting:
   `update._get` raise (never GitHub, never the real folder). Live 2026-11-08: a git checkout at the updater commit (still 1.2.4) updated itself to the real v1.3.0 release
   from the menu on macOS, and the real v1.3.0 ZIP set back to 1.2.4 updated itself with `./atf update` (only
   differing files replaced and backed up; records untouched). Not yet live: Windows.
+- **After eForms' confirmation** (`_record_filed`, 2026-12-27): the number is shown first, then the log and the inventory
+  are each written with `_keep_trying` (~8 s for a locked file), neither stopping the other. `_submit`'s `state` dict
+  ("clicked", "number", "unsaved") is what `_file_one` reports from, never the row's status in memory; "unsaved" stops the
+  batch. Server mode: a retry file that can't be written = `mark_filed` sent directly. Tests: `tests/test_recording.py`.
+- **No builds in dated backups** (2026-12-27): `_records` gives the records ZIPs an inventory without the built/design
+  columns (`_without_builds`; and no `suppressors.<moved...>.csv`), signed by content, so a build makes no ZIP. The current
+  builds are in `out/backups/builds.csv` (undated, fixed file time); `load_rows()` fills them in when the inventory has no
+  "built" column (`_with_builds`: a ZIP was put back). Not covered: the Excel export (the user makes it).
 - **Backups** (added 2026-11-17 for 1.5.0; `run_backups(force, now)` in atf.py, never raises; called by the menu
   before EVERY home screen: cheap, compares sizes/mtimes via `_signature`). Two kinds: (1) records ZIP
   `out/backups/records-<date>.zip` = the CSV/YAML/JSON(L) files only (KB), written only when their signature changed

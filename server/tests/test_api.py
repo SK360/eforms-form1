@@ -56,7 +56,7 @@ def test_full_rows_history_pdf_export(client, auth, filled):
     assert client.get("/api/rows/a101", headers=auth).json()["serial_number"] == "A101"
     assert client.get("/api/rows/NOPE", headers=auth).status_code == 404
     hist = client.get("/api/history/A101", headers=auth).json()["history"]
-    assert [h["operation"] for h in hist] == ["import"] and hist[0]["after"]["design"] == "PCC Short"
+    assert [h["operation"] for h in hist] == ["import"] and hist[0]["after"]["caliber"] == "22" and "design" not in hist[0]["after"]
     pdf = client.get("/pdf/A101", headers=auth)
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and "A101.pdf" in pdf.headers["content-disposition"]
     assert client.get("/pdf/R2", headers=auth).status_code == 200

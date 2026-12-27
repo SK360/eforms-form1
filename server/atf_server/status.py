@@ -13,7 +13,6 @@ own: devices pair and trust it again).
 import hashlib
 import re
 import shutil
-import sqlite3
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -90,8 +89,10 @@ def status(data_dir, conn, version, api):
 # ---------- one file with everything ----------
 README = """ATF inventory server backup, made {made} by server version {version}.
 
-inventory.db   the database (inventory, history, paired devices)
+inventory.db   the database (inventory, history, paired devices), without what you've built
 approved/      every approval PDF, named by its SHA-256 checksum
+{builds}
+A server that still has its data keeps its builds as they are when this is restored.
 
 To restore, on the server:   atf-server restore <this file>      (Docker: python -m atf_server restore <this file>)
 The database there is backed up first. The server's certificates aren't in this file: a server on new hardware makes
@@ -99,19 +100,29 @@ its own, and each device pairs with it again.
 """
 
 
-def write_backup(conn, pdf_dir, dest, version):
-    """The whole server as one ZIP at `dest` (PDFs stored, not compressed: they already are). Returns its PDF count."""
+README_BUILDS = """builds.csv     what was built when you downloaded this (a new server gets it from here). Several of these files kept
+               side by side could show roughly when something was built: keep only the newest if you mind that.
+"""
+README_NO_BUILDS = """
+This file has a date, so it doesn't say which suppressors are built (it can't show when, then). The helper saves
+builds.csv, the current list, next to the backups it makes: on a new server, put it in the same folder as this file.
+"""
+
+
+def write_backup(conn, pdf_dir, dest, version, builds=False):
+    """The whole server as one ZIP at `dest` (PDFs stored, not compressed: they already are). Returns its PDF count.
+    builds: with the list of what's built now (the page's download: one file, made when asked for, with nothing beside
+    it). The app's copies go without: it keeps several, and one undated builds.csv beside them."""
     dest, pdf_dir = Path(dest), Path(pdf_dir)
     snap = dest.with_suffix(".db.tmp")
-    target = sqlite3.connect(str(snap))
-    try:
-        conn.backup(target)
-    finally:
-        target.close()
+    db.copy_to(conn, snap)
     n = 0
     try:
         with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:
-            z.writestr("README.txt", README.format(made=datetime.now().strftime("%Y-%m-%d %H:%M"), version=version))
+            z.writestr("README.txt", README.format(made=datetime.now().strftime("%Y-%m-%d %H:%M"), version=version,
+                                                   builds=README_BUILDS if builds else README_NO_BUILDS))
+            if builds:
+                z.writestr(db.BUILDS_FILE, db.builds_csv(conn), compress_type=zipfile.ZIP_DEFLATED)
             z.write(snap, "inventory.db", compress_type=zipfile.ZIP_DEFLATED)
             for sha in sorted({p["sha256"] for p in db.pdfs(conn)}):
                 if (pdf_dir / f"{sha}.pdf").is_file():
@@ -140,7 +151,8 @@ def restore_backup(conn, source, data_dir):
             for name, sha in wanted:  # all checked before any is written
                 if hashlib.sha256(z.read(name)).hexdigest() != sha:
                     raise db.Refused(f"{source.name} is damaged (an approval PDF doesn't match its checksum); nothing was restored.")
-            saved = db.restore(conn, tmp, data_dir / "backups")
+            inside = db.read_builds(z.read(db.BUILDS_FILE).decode("utf-8-sig")) if db.BUILDS_FILE in names else None
+            saved = db.restore(conn, tmp, data_dir / "backups", beside=source.parent, inside=inside)
             for name, sha in wanted:
                 dest = data_dir / "approved" / f"{sha}.pdf"
                 dest.parent.mkdir(parents=True, exist_ok=True)

@@ -138,7 +138,8 @@ The server copies the database into `<data>/backups/` once a day (the last 30 ar
 Proxmox snapshots or Proxmox Backup Server of the whole container cover the PDFs and certificate too.
 `atf-server backup` makes one now; `atf-server restore <file>` puts one back (the current database is backed up
 first). Do it once as a drill after moving: `backup`, then `restore` that file, then check the counts in the app.
-The approval PDF files aren't in the database backups: Proxmox's cover them.
+The approval PDF files aren't in the database backups: Proxmox's cover them. Nor is what you've built (a dated copy would
+show when): that stays as it is now when you restore one, from the undated `builds.csv` in the same folder.
 
 ## Commands
 

@@ -7,6 +7,26 @@ To update: from the next version on, the menu offers **⬆ Update to version …
 Git, `git pull` in the folder, then run `./install.sh` (Windows: `.\install.cmd`) again in case the requirements
 changed. Without Git, download the new release's ZIP and copy your `data`, `forms` and `out` folders into the new copy.
 
+## Next version
+
+### Fixed
+- **"Nothing was filed" after a form was submitted.** If your inventory file couldn't be saved right after eForms
+  confirmed a Form 1 (open in Excel, for example), the helper said Sign & Submit wasn't clicked. It now tries again for a
+  few seconds; if it still can't, it says the form WAS submitted and what to do, and stops the batch.
+- **A locked `out/submissions.csv` no longer loses the application number.** It's shown as soon as eForms gives it, and
+  goes into your inventory even when that log can't be written.
+- **Phone page:** a serial opened right after "‹ Inventory" no longer jumps back to the list.
+
+### Changed
+- **Dated backups don't show when something was built.** The daily records ZIPs, and the inventory server's backups and
+  history, leave out what you've built. The current builds are kept in one undated `builds.csv` and filled in again when
+  you put a backup back, so you can't go back to an earlier day's builds. Only the server page's *Download a backup*, which
+  you make yourself, includes the list of what's built at that moment. Backups made before this version are left as
+  they are: delete them yourself if you don't want them.
+
+### Inventory server
+- Update the server too if you use one (`atf-server update`): it also takes builds out of the history it already has.
+
 ## 1.7.6 (2026-12-22)
 
 ### Fixed

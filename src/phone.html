@@ -225,7 +225,7 @@ async function loadHistory(serial) {
   if (!res.ok || sel !== serial || !$("hist")) return;
   const h = (await res.json()).history;
   $("hist").innerHTML = h.length ? `<h2>History</h2>` + h.map(e => `<div class="kv"><span>${esc(day(e.at))}</span>
-    <span>${esc(OPS[e.operation] || e.operation)}${e.after && e.after.design ? " · " + esc(e.after.design) : ""} · ${esc(e.device)}</span></div>`).join("") : "";
+    <span>${esc(OPS[e.operation] || e.operation)} · ${esc(e.device)}</span></div>`).join("") : "";
 }
 
 // Pairing: a browser that isn't paired gets this instead of the inventory. The code comes from Devices on a paired
@@ -316,8 +316,8 @@ async function renderServer() {
       ${d.update ? kv("Newest release", esc(d.update.version)) + `<div class="sub" id="upd">Version ${esc(d.update.version)} is out. ${how}</div>` : ""}</div>
     <div class="hist"><h2>Backups</h2>${kv("Newest on the server", b.newest_at ? esc(day(b.newest_at)) : "none yet")}${kv("Kept", b.count)}
       <div class="sub">One a day, kept on the server's own disk (database only). To keep everything somewhere else:</div>
-      <p><a class="save" id="dl" href="/api/backup" style="display:inline-block;text-decoration:none;line-height:44px">Download a backup</a></p>
-      <div class="sub">One file with the database and every approval PDF (${size(d.storage.pdf_bytes + d.storage.database_bytes)}).</div></div>
+      <p><a class="save" id="dl" href="/api/backup?builds=1" style="display:inline-block;text-decoration:none;line-height:44px">Download a backup</a></p>
+      <div class="sub">One file with the database, what's built now and every approval PDF (${size(d.storage.pdf_bytes + d.storage.database_bytes)}).</div></div>
     <div class="hist"><h2>Storage</h2>${kv("Suppressors", d.counts.suppressors)}${kv("Other NFA items", d.counts.other)}
       ${kv("Approval PDFs", `${d.counts.pdfs} · ${size(d.storage.pdf_bytes)}`)}${kv("Free on the server", size(d.storage.free_bytes))}
       ${c ? kv("Certificate good until", esc(c.expires)) : ""}</div>`;

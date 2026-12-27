@@ -38,7 +38,7 @@ def test_migration_5_adds_the_queue_columns_empty_for_suppressors(data_dir):
         c.execute("COMMIT")
     c.execute("INSERT INTO suppressors (serial, caliber, overall_length, updated_at, updated_by) VALUES ('S1', '9', '12', 'x', 'x')")
     db.migrate(c, data_dir / "backups")
-    assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 6
+    assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 7
     r = db.row(c, "S1")
     assert {k: r[k] for k in db.NFA_QUEUE_COLS} == {k: "" for k in db.NFA_QUEUE_COLS} and not db.is_nfa(r)
     assert list((data_dir / "backups").glob("*.db"))
@@ -125,7 +125,7 @@ def test_a_queued_sbr_survives_the_step_to_schema_6(data_dir):
     db.migrate(c, data_dir / "backups")
     r = db.row(c, "XYZ123")
     assert (r["model"], r["documents"]) == ("M4E1", "") and db.is_nfa(r)
-    assert list((data_dir / "backups").glob("*schema-6*.db"))
+    assert list((data_dir / "backups").glob("*schema-7*.db"))
     docs = sbr()["documents"]
     assert op(c, "edit_queued", serial="XYZ123", changes={"documents": docs})["rows"][0]["documents"] == docs
     c.close()

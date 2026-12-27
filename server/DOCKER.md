@@ -104,6 +104,8 @@ and address): keep it on the machine at home.
   approval PDF in one ZIP), and the helper can keep one on your computer (Settings > Where your inventory lives >
   Save a backup of the server on this computer). To put one back:
   `docker compose cp backup.zip inventory:/tmp/b.zip && docker compose exec inventory python -m atf_server restore /tmp/b.zip`.
+  On a new server, with a backup the helper made: copy the `builds.csv` next to it to `/tmp` too (that backup doesn't say
+  what you've built; one downloaded from the page does).
 - **Update:** `git pull`, then `docker compose up -d --build`. The server backs up its database before any change to
   how it's stored. The page's **Server** screen says when a newer version is out (the server asks GitHub once a
   day; `ATF_UPDATE_CHECK: "0"` under `environment:` turns that off).

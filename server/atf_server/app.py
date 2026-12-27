@@ -322,13 +322,14 @@ def create_app(data_dir, page=None, name="ATF inventory", ca=None):
     shutil.rmtree(outgoing, ignore_errors=True)
 
     @app.get("/api/backup")
-    def backup_file(me=Depends(device), conn=Depends(get_db)):
-        """Everything in one file, to keep somewhere else: the database and every approval PDF (status.write_backup).
+    def backup_file(builds: bool = False, me=Depends(device), conn=Depends(get_db)):
+        """Everything in one file, to keep somewhere else: the database and every approval PDF (status.write_backup);
+        with ?builds=1 (the page's button) also the list of what's built now.
         `restore` on the server's console takes it back."""
         outgoing.mkdir(parents=True, exist_ok=True)
         path = outgoing / f"backup-{secrets.token_hex(8)}.zip"
         try:
-            status.write_backup(conn, pdf_dir, path, __version__)
+            status.write_backup(conn, pdf_dir, path, __version__, builds=builds)
         except BaseException:
             path.unlink(missing_ok=True)
             raise

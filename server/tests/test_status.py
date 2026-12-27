@@ -89,11 +89,12 @@ def test_backup_file_and_restore(client, auth, filled, data_dir):
 
     saved = data_dir / "kept.zip"
     saved.write_bytes(r.content)
-    before = db.rows(filled), db.sbrs(filled)
+    rows = lambda: [{k: v for k, v in r.items() if k != "version"} for r in db.rows(filled)]  # noqa: E731
+    before = rows(), db.sbrs(filled)
     db.reset(filled, data_dir / "approved", data_dir / "backups")      # the server loses everything
     assert db.is_empty(filled) and not list((data_dir / "approved").glob("*.pdf"))
     assert main(["--data", str(data_dir), "restore", str(saved)]) == 0
-    assert (db.rows(filled), db.sbrs(filled)) == before and len(list((data_dir / "approved").glob("*.pdf"))) == 27
+    assert (rows(), db.sbrs(filled)) == before and len(list((data_dir / "approved").glob("*.pdf"))) == 27
     assert client.get("/pdf/A101", headers=auth).status_code == 200
     assert not (data_dir / "restore.db.tmp").exists()
 

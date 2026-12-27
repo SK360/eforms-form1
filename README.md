@@ -338,6 +338,9 @@ never committed. **Never zip or copy this folder to share it**; share the git re
 These files are the only copy of your records, so the helper backs them up by itself:
 - **On this computer:** on each day your records change (inventory, settings, filing log), a small ZIP of them goes in
   `out/backups/` (`records-<date>.zip`, the last 60 days). That undoes a bad change, but not a dead computer.
+- **Dated backups don't show when something was built.** Those ZIPs leave out what you've built. The current builds are
+  kept in one undated file, `out/backups/builds.csv`, and filled in again if you put a ZIP's records back. So you can't
+  go back to an earlier day's builds.
 - **In a backup folder** (Settings > Backups): choose a folder on a USB drive or in iCloud Drive, OneDrive, Dropbox...
   Everything is copied into an `eForms Form 1 backup` folder there: your records, settings, 5320.23 templates,
   approval PDFs, CLEO copies, and the fingerprint, photo and trust files your settings use. After the first copy,

@@ -8,13 +8,17 @@ answer, not applied twice). The schema version is PRAGMA user_version.
 
 Builds leave no record of WHEN (the user's rule: it could be self-incriminating): marking or clearing a build
 (PRIVATE_OPS) writes no history row, doesn't touch updated_at/updated_by, keeps no request row and isn't logged by
-the API. Only the current state (built, design) exists. Deleted rows are overwritten (secure_delete).
+the API. Only the current state (built, design) exists. Deleted rows are overwritten (secure_delete). What does have a
+date never holds a build either (schema 7): history rows leave out built, design and the row's version (which a build
+also raises), kept answers (requests) hold only serials, and every backup is scrubbed (_scrub). The current builds are
+in one undated file beside the backups, builds.csv, which restore() puts back.
 """
 import csv
 import hashlib
 import hmac
 import io
 import json
+import os
 import re
 import secrets
 import sqlite3
@@ -116,6 +120,13 @@ ALTER TABLE sbrs ADD COLUMN type TEXT NOT NULL DEFAULT '{NFA_DEFAULT_TYPE}';
 """, 5: "".join(f"ALTER TABLE suppressors ADD COLUMN {c} TEXT NOT NULL DEFAULT '';\n" for c in NFA_QUEUE_COLS if c != "documents"), 6: """
 ALTER TABLE suppressors ADD COLUMN documents TEXT NOT NULL DEFAULT '';
 """}
+MIGRATIONS[7] = """
+DROP TRIGGER history_no_update;
+UPDATE history SET before = json_remove(before, '$.built', '$.design', '$.version'), after = json_remove(after, '$.built', '$.design', '$.version');
+CREATE TRIGGER history_no_update BEFORE UPDATE ON history BEGIN SELECT RAISE(ABORT, 'history is append-only'); END;
+UPDATE requests SET response = json_object('ok', json('true'), 'serials', json((SELECT json_group_array(json_extract(r.value, '$.serial_number')) FROM json_each(requests.response, '$.rows') r)));
+"""
+BUILD_KEYS = ("built", "design", "version")  # never in anything dated: see the top
 PRIVATE_OPS = ("set_built", "clear_built")  # leave no record of when (see above); migration 3 removed earlier ones
 SCHEMA_VERSION = max(MIGRATIONS)
 
@@ -201,23 +212,111 @@ def migrate(conn, backups=None):
         except BaseException:
             conn.execute("ROLLBACK")
             raise
-    if 0 < have < 3:  # build records were removed: rewrite the file so nothing of them stays in free space
+    if 0 < have < 7:  # build records were removed (schemas 3 and 7): rewrite the file so nothing of them stays in free space
         conn.execute("VACUUM")
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     if not meta(conn, "server_id"):
         set_meta(conn, "server_id", uuid.uuid4().hex)
 
 
+def _scrub(path):
+    """Take everything about builds out of a database copy (it has a date): built, design, the row versions and change
+    counter a build raises, and what older schemas kept in the history and answers. Then rewrite the file."""
+    c = sqlite3.connect(str(path), isolation_level=None)
+    try:
+        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if "suppressors" not in tables:
+            return
+        triggers = c.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'").fetchall()
+        have = c.execute("PRAGMA user_version").fetchone()[0]
+        c.execute("BEGIN IMMEDIATE")
+        for name, _ in triggers:
+            c.execute(f"DROP TRIGGER {name}")
+        c.execute("UPDATE suppressors SET built = 0, design = '', version = 1")
+        c.execute("DELETE FROM meta WHERE key IN ('changes', 'import_mark')")
+        if have < 7:
+            private = f"operation IN ({', '.join(repr(o) for o in PRIVATE_OPS)})"
+            c.execute(f"DELETE FROM history WHERE {private}")
+            gone = ", ".join(f"'$.{k}'" for k in BUILD_KEYS)
+            c.execute(f"UPDATE history SET before = json_remove(before, {gone}), after = json_remove(after, {gone})")
+            if "requests" in tables:  # only there to answer a repeat of a request sent minutes ago
+                c.execute("DELETE FROM requests")
+        for _, sql in triggers:
+            c.execute(sql)
+        c.execute("COMMIT")
+        c.execute("VACUUM")
+    finally:
+        c.close()
+
+
+def copy_to(conn, dest):
+    """A consistent copy made with SQLite's online backup (safe while the server runs), without the builds. It gets
+    its name only once they're out."""
+    dest = Path(dest)
+    tmp = dest.with_name(dest.name + ".part")
+    try:
+        target = sqlite3.connect(str(tmp))
+        try:
+            conn.backup(target)
+            target.execute("PRAGMA journal_mode=DELETE")  # one file, nothing beside it
+        finally:
+            target.close()
+        _scrub(tmp)
+        tmp.replace(dest)
+    finally:
+        for p in (tmp, Path(f"{tmp}-wal"), Path(f"{tmp}-shm"), Path(f"{tmp}-journal")):
+            p.unlink(missing_ok=True)
+
+
+BUILDS_FILE = "builds.csv"
+
+
+def _builds(conn):
+    return {r["serial"]: r["design"] for r in conn.execute("SELECT serial, design FROM suppressors WHERE built = 1")}
+
+
+def builds_csv(conn):
+    """What's built now, as builds.csv has it: serial, design."""
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(["serial_number", "design"])
+    w.writerows(sorted(_builds(conn).items(), key=lambda b: serial_key(b[0])))
+    return out.getvalue()
+
+
+def _write_builds(conn, folder):
+    """The current builds (serial, design) as one undated file, written only when they differ and always with the same
+    file time. Not for an empty server (after a reset): the file then still has the builds from before it."""
+    if not conn.execute("SELECT 1 FROM suppressors LIMIT 1").fetchone():
+        return
+    dest, data = Path(folder) / BUILDS_FILE, builds_csv(conn).encode("utf-8")
+    if dest.exists() and dest.read_bytes() == data:
+        return
+    tmp = dest.with_name(dest.name + ".tmp")
+    tmp.write_bytes(data)
+    fixed = datetime(2020, 1, 1).timestamp()
+    os.utime(tmp, (fixed, fixed))
+    tmp.replace(dest)
+
+
+def read_builds(text):
+    """{serial: design} from a builds.csv's text."""
+    return {r["serial_number"].strip(): (r.get("design") or "").strip()
+            for r in csv.DictReader(io.StringIO(text)) if (r.get("serial_number") or "").strip()}
+
+
+def _read_builds(path):
+    """{serial: design} from a builds.csv, or None if there is none."""
+    return read_builds(Path(path).read_text(encoding="utf-8-sig")) if Path(path).is_file() else None
+
+
 def backup(conn, folder, label=None, keep=30):
-    """A consistent copy made with SQLite's online backup (safe while the server runs). Keeps the newest `keep`."""
+    """A dated copy without the builds (copy_to), the current ones in builds.csv beside it. Keeps the newest `keep`."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     dest = folder / f"inventory-{label or datetime.now().strftime('%Y-%m-%d')}.db"
-    target = sqlite3.connect(str(dest))
-    try:
-        conn.backup(target)
-    finally:
-        target.close()
+    copy_to(conn, dest)
+    _write_builds(conn, folder)
     for old in sorted(folder.glob("inventory-*.db"), key=lambda p: p.stat().st_mtime)[:-keep]:
         old.unlink()
     return dest
@@ -436,10 +535,15 @@ def reset(conn, pdf_dir, backups):
     return saved
 
 
-def restore(conn, source, backups):
+def restore(conn, source, backups, beside=None, inside=None):
     """Server console only: replace the database with a backup (after backing up the current one). The approval PDF
-    files aren't in database backups; ones still on disk are found again by their checksum."""
-    source = Path(source)
+    files aren't in database backups; ones still on disk are found again by their checksum.
+    Backups don't hold the builds. They come from a builds.csv lying beside the backup (`beside`: its folder); else,
+    for a backup of this same server, they stay as they are now (after a reset: as in the backups folder's
+    builds.csv); else from `inside` ({serial: design}: the list in a backup downloaded from the page). With none of
+    these, an older backup's own builds are kept."""
+    source, backups = Path(source), Path(backups)
+    beside = Path(beside) if beside else source.parent
     src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
     try:
         version = src.execute("PRAGMA user_version").fetchone()[0]
@@ -447,19 +551,35 @@ def restore(conn, source, backups):
             raise Refused(f"{source.name} isn't an inventory backup.")
         if version > SCHEMA_VERSION:
             raise Refused(f"{source.name} is from a newer server.")
+        same = src.execute("SELECT value FROM meta WHERE key = 'server_id'").fetchone()
+        same = bool(same) and same[0] == meta(conn, "server_id")
         saved = backup(conn, backups, label=f"before-restore-{datetime.now():%Y-%m-%d-%H%M%S}")
+        builds = _read_builds(beside / BUILDS_FILE) if beside.resolve() != backups.resolve() else None
+        if builds is None and same:
+            builds = _read_builds(backups / BUILDS_FILE)  # just written by backup(), unless the server is empty
+        if builds is None:
+            builds = inside
+        top = conn.execute("SELECT MAX(version) FROM suppressors").fetchone()[0] or 0
+        changes = last_change(conn)
         src.backup(conn)
     finally:
         src.close()
     migrate(conn)
-    _bump_now(conn)
-    return saved
-
-
-def _bump_now(conn):
     conn.execute("BEGIN IMMEDIATE")
-    _bump(conn)
-    conn.execute("COMMIT")
+    try:
+        if builds is not None:
+            conn.execute("UPDATE suppressors SET built = 0, design = '' WHERE built = 1 OR design <> ''")
+            conn.executemany("UPDATE suppressors SET built = 1, design = ? WHERE serial = ? AND status = 'approved'",
+                             [(design, serial) for serial, design in builds.items()])
+        # Above every version seen before, so a screen still showing the rows from before can't overwrite these.
+        top = max(top, conn.execute("SELECT MAX(version) FROM suppressors").fetchone()[0] or 0)
+        conn.execute("UPDATE suppressors SET version = ?", (top + 1,))
+        set_meta(conn, "changes", str(max(changes, last_change(conn)) + 1))
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return saved
 
 
 def _why(error):
@@ -836,7 +956,7 @@ def add_approval_pdfs(conn, pdf_dir, items, device):
 
 def operate(conn, name, body, device):
     """Run one named operation in one transaction with its history. Returns {"ok", "rows": the rows as they are now}.
-    A request_id already seen returns that first answer again (a retry is never applied twice)."""
+    A request_id already seen isn't applied again: it gets the same rows, as they are now."""
     if name not in OPERATIONS:
         raise Refused(f"Unknown operation: {name}")
     rid = str(body.get("request_id") or "").strip()[:80] or None
@@ -848,13 +968,14 @@ def operate(conn, name, body, device):
                 conn.execute("ROLLBACK")
                 if done["operation"] != name:
                     raise Refused("That request id was already used for something else.")
-                return json.loads(done["response"])
+                rows = [row(conn, s) for s in json.loads(done["response"])["serials"]]
+                return {"ok": True, "rows": [r for r in rows if r]}  # as they are now: no row is kept with a time
         rows = OPERATIONS[name](conn, body, device, now(), rid)
         out = {"ok": True, "rows": rows}
         _bump(conn)
         if rid and name not in PRIVATE_OPS:  # marking a build twice is harmless: no request row (it has a time)
             conn.execute("INSERT INTO requests (request_id, operation, response, at) VALUES (?, ?, ?, ?)",
-                         (rid, name, json.dumps(out), now()))
+                         (rid, name, json.dumps({"ok": True, "serials": [r["serial_number"] for r in rows]}), now()))
         conn.execute("COMMIT")
         return out
     except BaseException:
@@ -873,6 +994,7 @@ def last_change(conn):
 
 
 def _log(conn, at, device, operation, serial, before, after, request_id=None):
+    before, after = ({k: v for k, v in d.items() if k not in BUILD_KEYS} if d is not None else None for d in (before, after))
     conn.execute("INSERT INTO history (at, device, operation, serial, before, after, request_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
                  (at, device, operation, serial, json.dumps(before) if before is not None else None,
                   json.dumps(after) if after is not None else None, request_id))

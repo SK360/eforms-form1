@@ -82,7 +82,8 @@ Your password, SSN, emailed codes and PIN are never stored anywhere, server incl
   misused for real websites, and its key never leaves the server.
 - **Builds: no record of when.** The server keeps only whether a suppressor is built and its design. Marking or
   clearing a build adds nothing to the history, changes no "last changed" time, and isn't written to the server's log.
-  (The daily backups do hold each day's state, like any backup.)
+  Backups have a date, so they leave the builds out too; the current ones are in one undated `builds.csv` beside them.
+  (A backup of the whole machine, like Proxmox's, still holds everything as it was that day.)
 - **Treat the server's disk as personal records.** Approval PDFs show your name and address. Keep the machine at home
   and back it up.
 
@@ -130,6 +131,10 @@ until it has been.
   from the helper, Settings > Where your inventory lives > *Save a backup of the server on this computer* (kept in
   `out/server-backups`, newest 5). `atf-server restore <that file>` puts it back, PDFs included. The server's
   certificates aren't in it: a server rebuilt on new hardware makes its own, and each device pairs with it again.
+- **What you've built isn't in the automatic backups** (they'd show when). Restoring one on a server that still has its data keeps
+  the builds as they are now, so you can't go back to an earlier day's. For a brand-new server: the page's *Download a
+  backup* does include the list of what's built that day (keep only the newest one if you don't want them compared). With
+  a backup the helper made, first put its `builds.csv` (also in `out/server-backups`) in the same folder.
 - Proxmox (or your NAS's) backups of the whole machine cover the approval PDFs and certificates too. Do that as well.
 
 ## How it's doing, and updating
