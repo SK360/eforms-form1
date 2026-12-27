@@ -346,7 +346,7 @@ async function setBuilt(r, built, design) {
 // The URL's #serial is the screen: a detail is a history entry of its own (pushState), so the phone's back button and
 // swipe return to the list. "‹ Inventory" doesn't rely on that entry being there (opened at #serial, or a browser
 // that didn't keep it): it goes back only to an entry this page made, else switches to the list in place.
-let listY = 0;
+let listY = 0, backTimer = 0;
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h) sel = h;
@@ -355,6 +355,7 @@ function route() {
   if (!h) window.scrollTo(0, listY);
 }
 function open(serial) {
+  clearTimeout(backTimer);  // tapped right after "‹ Inventory": its fallback below must not close this one
   listY = window.scrollY;
   history.pushState({serial}, "", "#" + encodeURIComponent(serial));
   route(); window.scrollTo(0, 0);
@@ -362,7 +363,7 @@ function open(serial) {
 function showList() {
   if (history.state && history.state.serial) {
     history.back();
-    setTimeout(() => { if (location.hash) { history.replaceState(null, "", location.pathname + location.search); route(); } }, 400);
+    backTimer = setTimeout(() => { if (location.hash) { history.replaceState(null, "", location.pathname + location.search); route(); } }, 400);
   } else {
     history.replaceState(null, "", location.pathname + location.search); route();
   }

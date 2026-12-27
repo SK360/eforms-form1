@@ -162,6 +162,25 @@ def test_the_page_on_a_phone(served):
         assert "900000" not in page.content()
 
 
+def test_back_then_quickly_another_serial(served):
+    """"‹ Inventory", then another serial within 0.4 s: the back button's fallback timer put the list back over it
+    (found by a fast macOS run of the test above, 2026-12-27)."""
+    from playwright.sync_api import sync_playwright
+    link, _ = served
+    with sync_playwright() as pw:
+        page = pw.chromium.launch().new_page(viewport={"width": 390, "height": 844})
+        page.set_default_timeout(5000)
+        page.goto(link)
+        page.click(".row[data-s='T2']")
+        page.click("#back")
+        page.wait_for_selector("#listView", state="visible")
+        page.click(".row[data-s='T6']")
+        page.wait_for_timeout(700)                                                  # past the timer
+        assert page.is_visible("#detailView") and page.url.endswith("#T6")
+        page.go_back()
+        page.wait_for_selector("#listView", state="visible")
+
+
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
 def test_back_to_the_list(served, engine):
     """Phone back button/swipe and "‹ Inventory" both return to the list, also when the page was opened at a serial
