@@ -470,8 +470,10 @@ plain CLI, kept for debugging/scripting:
 - **Tests:** `tests/` (pytest), all on FAKE data: sandboxed folders, `tests/fixtures/fake_5320.pdf` (ATF's blank form
   + made-up answers in the generator's font/positions, incl. a fake SSN that must never be read; rebuild with
   `tests/fixtures/make_fake_5320.py`), a fake portal page in headless Chromium, scripted questionary answers.
-  Run `.venv/bin/python -m pytest -q` (pip install pytest). CI: `.github/workflows/tests.yml` installs via
-  install.cmd/install.sh and runs them on Windows (Python 3.9 + 3.13) and Linux on every push to main.
+  Run `.venv/bin/python -m pytest -q -n auto` (pip install pytest pytest-xdist; -n auto = in parallel). The fake
+  dashboard (`tests/test_approvals.py`) runs at 10x speed except with `draw`. CI: `.github/workflows/tests.yml` installs
+  via install.cmd/install.sh and runs them on Windows (Python 3.9, 3.13, 3.14), Linux and macOS on every push to main;
+  the Windows/Linux "install without Python" jobs run only a few.
 - Cross-platform: all text files are read/written as UTF-8 (reads tolerate Excel's BOM); `_clean_path` unescapes
   `\ ` only off Windows; `.gitattributes` keeps `.cmd` CRLF and shell scripts LF.
 

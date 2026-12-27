@@ -114,7 +114,7 @@ def test_safe_click_refuses_anything_unexpected():
 
 
 DASHBOARD = """<a href='#' onclick="document.title='LOGGEDOUT'">Log Out</a><div id=app></div><script>
-const BY = %s, PER = %d, LINKS = %d, MODE = %s, DRAW = %d;  // BY: status -> forms; LINKS page numbers shown at a time, in blocks or sliding
+const BY = %s, PER = %d, LINKS = %d, MODE = %s, DRAW = %d, DELAY = %d;  // BY: status -> forms; LINKS page numbers shown at a time, in blocks or sliding
 let STATUS = '', SHOWN = 0;  // DRAW: ms between rows (a table drawn row by row, as a slow PC might)
 const app = () => document.getElementById('app');
 function home() {
@@ -127,7 +127,7 @@ function home() {
 function search() {
   STATUS = document.getElementById('form-status-search').value; fetch('/searched/' + encodeURIComponent(STATUS));
   const ok = document.getElementById('form-type-search').value.startsWith('ATF Form 1');
-  window.hits = ok ? (BY[STATUS] || []) : []; setTimeout(() => showPage(1), 1500);   // results arrive after a delay, like the real portal
+  window.hits = ok ? (BY[STATUS] || []) : []; setTimeout(() => showPage(1), DELAY);   // results arrive after a delay, like the real portal
 }
 function showPage(n) {
   const token = ++SHOWN;
@@ -161,14 +161,22 @@ home();
 </script>"""
 
 
+FASTER = 10
+
+
 @pytest.fixture
 def dashboard(monkeypatch):
     """dashboard(forms) -> state; forms = [(eform_id, finalized, pdf_bytes[, submitted])]. state['pdf_hits'], state['bad_clicks'],
     state['searches'] (each status searched). status: what the search finds them under (APPROVED; SUBMITTED/IN PROCESS rows
-    have Withdraw Form, not Submit Void); others: {status: forms} found under other statuses."""
-    from playwright.sync_api import sync_playwright
+    have Withdraw Form, not Submit Void); others: {status: forms} found under other statuses.
+    Runs FASTER times quicker than eForms: its results come sooner and the app's own pauses and polls are that much
+    shorter (each saved form means another search, so these waits were two thirds of the whole suite's time). With
+    draw (rows drawn one at a time) everything runs at normal speed: that test is about the timing."""
+    from playwright.sync_api import Page, sync_playwright
     state = {"pdf_hits": 0, "bad_clicks": [], "searches": []}
-    monkeypatch.setattr(atf, "NOT_APPROVED_WAIT", 2)   # the fake's results come after 1.5 s
+    monkeypatch.setattr(atf, "NOT_APPROVED_WAIT", 2)   # longer than the fake's results take, at either speed
+    speed, pause = {"by": FASTER}, Page.wait_for_timeout
+    monkeypatch.setattr(Page, "wait_for_timeout", lambda self, timeout: pause(self, timeout / speed["by"]))
     logout = atf._logout
 
     def tracked_logout(page):
@@ -177,12 +185,14 @@ def dashboard(monkeypatch):
     monkeypatch.setattr(atf, "_logout", tracked_logout)
 
     def configure(forms, start="/home", per=10, links=5, mode="slide", status="APPROVED", others=None, draw=0):
+        speed["by"] = 1 if draw else FASTER
         by = {status: forms, **(others or {})}
         monkeypatch.setattr(atf, "RESULTS_PER_PAGE", per)   # eForms shows 10; the paging tests use smaller pages
         pdfs = {f[0]: f[2] for fs in by.values() for f in fs}
         html = DASHBOARD % (json.dumps({st: [{"id": f[0], "fin": f[1], "sub": f[3] if len(f) > 3 else "1/2/2026",
                                             "icn": f[4] if len(f) > 4 else ""} for f in fs]
-                                       for st, fs in by.items()}), per, links, json.dumps(mode), draw)
+                                       for st, fs in by.items()}), per, links, json.dumps(mode), draw,
+                            1500 if draw else 50)
 
         def route(r):
             path = r.request.url.split("fake.test", 1)[1]

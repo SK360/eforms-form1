@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A newer push to a pull request cancels its older run. Runs on main never cancel or wait for each other.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: ${{ matrix.os }} / Python ${{ matrix.python }}
@@ -57,8 +62,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          .\.venv\Scripts\python.exe -m pip install --quiet pytest
-          .\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
+          .\.venv\Scripts\python.exe -m pip install --quiet pytest pytest-xdist
+          .\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider -n auto --durations=10
 
       - name: Install (Linux)
         if: runner.os != 'Windows'
@@ -68,8 +73,8 @@ jobs:
       - name: Tests (Linux)
         if: runner.os != 'Windows'
         run: |
-          .venv/bin/python -m pip install --quiet pytest
-          .venv/bin/python -m pytest -q -p no:cacheprovider
+          .venv/bin/python -m pip install --quiet pytest pytest-xdist
+          .venv/bin/python -m pytest -q -p no:cacheprovider -n auto --durations=10
 
   install-uv:
     # New users: no Python installed, no ATF_PYTHON. The installer gets uv + a private Python 3.13 into .uv/.
@@ -131,13 +136,17 @@ jobs:
           now = subprocess.check_output([py, "-c", "import sys; print(sys.base_prefix, end='')"], text=True)
           assert now == open("base_prefix.txt").read(), "the .venv was rebuilt"
 
+      # Job `test` runs every test on Windows and Linux: here a few show that this install works (PyMuPDF stamping,
+      # Chromium, settings, a whole filing on the fake portal). macOS has no other job, so it runs them all.
       - name: Tests
         shell: python
         run: |
           import os, subprocess, sys
           py = os.path.join(".venv", "Scripts", "python.exe") if os.name == "nt" else os.path.join(".venv", "bin", "python")
-          subprocess.check_call([py, "-m", "pip", "install", "--quiet", "pytest"])
-          sys.exit(subprocess.call([py, "-m", "pytest", "-q", "-p", "no:cacheprovider"]))
+          some = [] if sys.platform == "darwin" else ["tests/test_engine.py", "tests/test_setup_check.py",
+                                                      "tests/test_portal.py::test_files_and_logs_out"]
+          subprocess.check_call([py, "-m", "pip", "install", "--quiet", "pytest", "pytest-xdist"])
+          sys.exit(subprocess.call([py, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "auto", "--durations=10", *some]))
 
       - name: Fallback when uv can't be downloaded (uses the runner's own Python)
         shell: python

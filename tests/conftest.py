@@ -1,7 +1,8 @@
 """Shared test setup. Everything runs against FAKE data: a sandbox folder per test, the fake 5320.23 template in
 tests/fixtures, and a fake eForms portal page in a headless browser. Nothing here touches eforms.atf.gov.
 
-Run:  .venv/bin/python -m pytest -q        (Windows: .venv\\Scripts\\python -m pytest -q)
+Run:  .venv/bin/python -m pytest -q -n auto        (Windows: .venv\\Scripts\\python -m pytest -q -n auto)
+-n auto = one process per core (pip install pytest pytest-xdist); without it the tests run one after another.
 """
 import builtins
 import io
