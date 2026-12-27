@@ -7,7 +7,7 @@ To update: from the next version on, the menu offers **⬆ Update to version …
 Git, `git pull` in the folder, then run `./install.sh` (Windows: `.\install.cmd`) again in case the requirements
 changed. Without Git, download the new release's ZIP and copy your `data`, `forms` and `out` folders into the new copy.
 
-## Next version
+## 1.7.7 (2026-12-27)
 
 ### Fixed
 - **"Nothing was filed" after a form was submitted.** If your inventory file couldn't be saved right after eForms
@@ -26,6 +26,11 @@ changed. Without Git, download the new release's ZIP and copy your `data`, `form
 
 ### Inventory server
 - Update the server too if you use one (`atf-server update`): it also takes builds out of the history it already has.
+  The old version makes one last backup just before updating, and that one still says what's built.
+
+### Tested
+- In the automatic tests, on Windows, Linux and a Mac, with made-up locked files. **Not yet tried: a real filing with
+  this version, or a file really held open by Excel.**
 
 ## 1.7.6 (2026-12-22)
 
