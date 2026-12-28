@@ -1,10 +1,10 @@
-# eForms Form 1 Helper (Suppressors and SBR/SBS/AOWs filed by a trust or by you as an individual)
+# eForms Form 1 helper (suppressors, SBRs, SBSs and AOWs, filed by a trust or by you as an individual)
 
 *Made by [@sk360.3d2a on Instagram](https://www.instagram.com/sk360.3d2a/) · [u/StruggleFearless2947 on Reddit](https://www.reddit.com/user/StruggleFearless2947/). Helped you out? Give me a follow on Instagram.*
 
-Fills and submits ATF Form 1s in eForms for suppressors you make, either through your trust (it prepares the 5320.23
-Responsible Person Questionnaire for each one) or as an individual. After a batch it makes the CLEO notification
-packet to print and mail. It also keeps your inventory: approvals read back from eForms, builds, and a page for your
+Fills and submits ATF Form 1s in eForms for suppressors you make, and for SBRs, SBSs and AOWs you make from an existing
+receiver, either through your trust (it prepares the 5320.23 Responsible Person Questionnaire for each one) or as an
+individual. After a batch it makes the CLEO notification packet to print and mail. It also keeps your inventory: approvals read back from eForms, builds, and a page for your
 phone. You stay in the loop: you log in, optionally type your SSN, and enter the emailed code and your PIN for every
 submission.
 
@@ -14,7 +14,8 @@ submission.
 > types your password, SSN, emailed code or PIN.
 
 Currently supports: a trust with one or more responsible persons (U.S. citizens), or yourself as an individual
-(U.S. citizen); suppressors and SBRs/SBSs/AOWs made from an existing receiver (Form 1); on a Mac, Linux or Windows PC.
+(U.S. citizen); Form 1s for suppressors, and for SBRs, SBSs and AOWs made from a receiver a company made and serialized;
+on a Mac, a Windows PC or Linux (filing on Linux is tested only by the automated tests so far).
 
 **Contents:** [What it looks like](#what-it-looks-like) ·
 Getting set up: [Before you start](#before-you-start), [Get it](#get-it), [Install](#install-once),
@@ -34,7 +35,8 @@ Getting set up: [Before you start](#before-you-start), [Get it](#get-it), [Insta
 
 ![Home screen](docs/screenshots/01-home.png)
 
-**Add suppressors:** one, or a run of serials with the same caliber and length.
+**Add suppressors:** one, or a run of serials with the same caliber and length. (SBRs, SBSs and AOWs are added one at a
+time, from the receiver's markings.)
 
 ![Adding ten suppressors](docs/screenshots/02-add.png)
 
@@ -131,7 +133,8 @@ https://www.python.org/downloads/windows/, any 3.13 or 3.14 release that has a "
 
 ### Making your 5320.23 template (once, trusts only)
 You make one signed 5320.23 with placeholder caliber and serial; for each suppressor the helper copies it, replaces
-the caliber and serial, and stamps the date you file.
+the caliber and serial, and stamps the date you file. The same template works for an SBR, SBS or AOW: the helper also
+stamps the type, the receiver's manufacturer and the model (items 4a to 4c).
 
 At https://jakepro716.github.io/atf-5320-generator/ fill in a **single form** (not the CSV/batch mode):
 
@@ -167,7 +170,7 @@ person is added to each Form 1 with eForms' "Add Responsible Person", and each o
 2. In `./atf`, **Settings > Other responsible persons in the trust**, choose **Add a responsible person** and drag in
    their template. Their name, address, email, date of birth and place of birth are read from it (never the SSN);
    add their title in the trust, fingerprint file and photo. Change or remove them there too.
-3. For each suppressor, their template gets the serial, caliber and filing date stamped like yours (their CLEO line
+3. For each form, their template gets the serial, caliber and filing date stamped like yours (their CLEO line
    is left as they made it). Make sure they agree to that, as you do for your own.
 
 Filing then adds each of them on the responsible-persons page (typing their name and address, uploading their
@@ -186,7 +189,7 @@ each application its Form 1 copy and its 5320.23 copy.
   pages. Nothing to set up; as an individual, that's your whole packet. An approved form's PDF no longer has them, so
   Advanced > Make CLEO packets gets missed ones only while the forms are still in process.
 - **The 5320.23 copy (trusts):** download the generator's **CLEO copy** of your signed template along with the ATF copy,
-  and add it in **Settings > CLEO copies of the 5320.23**. Like the ATF copy, it gets each suppressor's caliber and
+  and add it in **Settings > CLEO copies of the 5320.23**. Like the ATF copy, it gets each item's caliber and
   the filing date (and the current CLEO official's name). Each other responsible person can add theirs: they get a
   packet of their own for the CLEO where **they** live, to mail themselves.
 - **Neither copy shows the serial number**: ATF leaves it off the CLEO's copies, and so does the packet (the cover
@@ -229,96 +232,68 @@ of eForms first (eForms allows one session at a time).
   overall length once, or remove them all from the queue, and confirm.
 
 #### SBRs, SBSs and AOWs made from an existing receiver
-You can queue and file Form 1s for short barreled rifles, short barreled shotguns, and any other weapons (AOWs) made
-by modifying an existing receiver. The receiver must be one that was manufactured and serialized by a commercial
-company (a commercial lower receiver, a pistol you're converting into an SBR, etc.). **SBRs made from a receiver you
-finished yourself (from an 80% receiver or similar) aren't yet supported; file those by hand on eForms.**
+For a short-barreled rifle, short-barreled shotgun or "any other weapon" made from a receiver that **a company made and
+serialized** (a commercial lower, a pistol you're turning into an SBR). **A receiver you made yourself (an 80% lower, for
+example) isn't supported yet:** file that one by hand on eForms.
 
-**How to add one:**
+**Add suppressors or an SBR > An SBR, SBS or AOW made from an existing receiver/firearm** asks for these, one item at a
+time. Have the receiver in front of you, or a clear photo of its markings:
 
-1. Gather the information from the receiver itself—this is what appears as markings on it:
-   - **Manufacturer:** the company that made and serialized the receiver (e.g. ANDERSON MANUFACTURING, COLT, SPIKES TACTICAL)
-   - **Manufacturer's location:** city, state/province and country as marked on the receiver
-   - **Serial number:** the receiver's serial number
-   - **Model:** the model number or name as engraved (e.g. M4, ST-15)
-   - **Caliber or gauge:** the one caliber or gauge you'll build in (a receiver marked MULTI: enter the caliber you'll build in, and put MULTI in the description)
-   - **Barrel length:** measure from the front of the receiver to the tip of the muzzle (flash hider removed if detachable), in inches to one decimal place (e.g. 10.5)
-   - **Overall length:** measure from the back of the receiver to the tip of the muzzle (flash hider removed), in inches to one decimal place
-   - **Description:** optional (e.g. "PISTOL LOWER", "MULTI-CALIBER PLATFORM"). Leave it blank or type at most 100 characters.
-   - **Photo of the markings:** optional (JPG or PNG, up to 3 MB). Include manufacturer, serial, model, and caliber as marked. This helps if markings are unclear on the PDF.
+- **Serial number and model**, exactly as engraved. No model marked: the maker's model name, or N/A.
+- **Manufacturer's name, city and state, and country**, as marked on the receiver. No ATF code needed: the helper looks
+  the manufacturer up on eForms when you file.
+- **Caliber** (gauge for an SBS): **one only**, the one you'll build in. For a receiver marked MULTI, put `RECEIVER MARKED
+  MULTI` in the description instead.
+- **Barrel length**, in inches: with the bolt closed, from the bolt face to the muzzle (a rod down the barrel, marked at
+  the muzzle). A pinned-and-welded muzzle device counts; a screw-on one doesn't.
+- **Overall length**, in inches: with the stock fully extended, from the muzzle end to the back of the stock, parallel to
+  the bore.
+- **Description:** optional, 100 characters at most.
+- **Photo of the receiver's markings:** optional, JPG or PDF up to 3 MB (eForms doesn't take PNG).
+- **Its own documents:** optional, such as plans. Your suppressor documents from Settings are never sent with it. PDF,
+  JPG, GIF, Word, Excel or PowerPoint, up to 3 MB each and 10 files with the photo.
 
-2. From the menu: **Add suppressors or an SBR** > **An SBR, SBS or AOW made from an existing receiver/firearm**.
+You check it all against the receiver before it goes in the queue. **Edit or remove a queued item** can change any of it
+(except the type: remove it and add it again) until you file.
 
-3. The helper will ask for each piece of information. The prompts say how to measure barrel and overall length. If
-   you have a photo, the helper will ask for it and check that it's the right size.
+**How well tested:** a user's SBR filed with the helper has been approved. We haven't heard of an SBS or AOW being filed
+with it yet, or of one sent with its own documents. For your first one, do a **practice run** (Advanced) and check every
+field on eForms before filing.
 
-4. The row goes into your queue with the type (Short Barreled Rifle, Short Barreled Shotgun, or Any Other Weapon),
-   ready to file alongside any suppressors you've queued.
-
-**Editing an SBR, SBS, or AOW:**
-
-- Select **Edit or remove a queued item**, pick the row, and change any field: manufacturer name, model, caliber,
-  barrel length, overall length, description, or photo. The serial can't be changed (it's your record key). If you
-  remove it, it's gone until you add it again.
-- If the row is filed or approved, you can't change it here (it's your record of what was submitted).
-
-**How it works with the inventory and phone page:**
-
-- Each SBR, SBS and AOW shows in your inventory with its type, model, barrel and overall length, and status (queued,
-  filed, approved, etc.). Once it's approved, it moves to the separate **SBRs and other NFA items** list (the menu
-  calls it "Show another view" in Inventory).
-- On your phone, an SBR, SBS or AOW shows the same details as a suppressor (type, model, barrel/overall length,
-  approval date), but **it has no "Built" switch**: only suppressors can be marked as built. After approval, it's
-  counted separately in the totals and tagged "SBR/SBS/AOW · …".
-- With an inventory server: everything works the same; the server must be version 1.7.0 or later.
+With an [inventory server](#optional-an-inventory-server), the server needs version 1.7.0 or newer for these, and 1.7.6 for
+their own documents; the helper says so if it's older. The photo and documents stay on the computer you added them
+from, so file from that one.
 
 ### Filing
-- **File N queued items**: pick the rows you want to file (suppressors and/or SBRs/SBSs/AOWs), and say whether you want
-  to type your SSN on each form. For suppressors, the helper makes each one's 5320.23, dated today. For SBRs/SBSs/AOWs,
-  the original manufacturer's name and address are stamped on each person's 5320.23 (items 4a–4c of the form).
-  
-  One confirmation lists the batch (suppressors and SBRs separately) and says whether you're filing as your trust or as
-  an individual (with your saved answers to questions 11.A-11.M); confirming is your "I affirm" and your OK to Sign &
-  Submit each one once every check passes. A browser opens: log in (MFA included), wait for the eForms home page, press
-  Enter; it checks you're really logged in before it starts.
-  
-  **For each queued item:**
-  - **Suppressors** are filled as before: type, model, caliber, serial, overall length, and read back.
-  - **SBRs/SBSs/AOWs** (new in 1.7.0):
-    - The helper looks up the manufacturer by name on eForms (a few seconds). If eForms has that exact manufacturer in
-      its list, it's picked automatically. If not, or if eForms lists several close names, the helper shows them in the
-      terminal and asks you to pick one (or type another spelling to search again). It then picks and verifies it on
-      the firearm page in eForms.
-    - The model is picked from eForms' list for that manufacturer, preferring the exact spelling you entered (if
-      "STAG-15" is on the list, it picks that, not "STAG 15"). If nothing matches exactly, it shows the closest models
-      and asks. You can confirm one or search again. Only if you say to does it use "not in the list" (this tells ATF to
-      check it by hand).
-    - The caliber (or gauge) is then picked from eForms' list (this varies by manufacturer and model).
-    - **Each answer is read back:** the type, model, caliber, serial, barrel length, and overall length are read from
-      eForms' form and checked against what you entered. Only if everything matches does it continue.
-  
-  It then fills the applicant page (your answers and citizenship), uploads your fingerprints and photo, and the RP
-  popup (the same as a suppressor). After that, the read-back table compares what eForms will certify with what you
-  meant (all fields). Only if everything matches does it sign; then a yellow **"Your turn in the browser"** box: enter
-  the emailed code, Verify, enter your PIN, Submit. The row is marked filed, and eForms gives you an application
-  number.
-  
-  After the batch it saves each form's CLEO copy (suppressors and SBRs/SBSs/AOWs both show the CLEO copy pages from
-  eForms) and makes the [CLEO packet](#cleo-copies-optional) to mail.
-  
+- **File N queued items**: pick the items and say whether you want to type your SSN on each form. Trusts: it
+  makes each item's 5320.23, dated today. One confirmation lists the batch, with the documents that go with it, and says
+  whether you're filing as your trust or as an individual (with your saved answers to questions 11.A-11.M); confirming is
+  your "I affirm" and your OK to Sign & Submit each one once every check passes. A browser opens: log in (MFA included),
+  wait for the eForms home page, press Enter; it checks you're really logged in before it starts. For each item it fills
+  the form, shows each page ticked off, waits for eForms to confirm your fingerprints ("Valid EBTS Package"), and shows a
+  read-back table comparing what eForms will certify with what you meant (serial, model, type, caliber, length, an SBR's
+  barrel length, and the trust name or your answers and citizenship). Only if everything matches does it sign; then a
+  yellow **"Your turn in the browser"** box: enter the emailed code, Verify, enter your PIN, Submit. After the batch it
+  saves each form's CLEO copy and makes the [CLEO packet](#cleo-copies-optional) to mail.
+- **For an SBR, SBS or AOW, it may ask you something while it fills the form.** Watch the helper's window:
+  - **Manufacturer:** it searches eForms' list by name and picks an exact match. Otherwise it shows what eForms lists: type
+    the number of the right one, or another spelling to search again.
+  - **Model:** it picks the one on eForms' list spelled as engraved (STAG-15, not STAG 15). Otherwise it shows the closest
+    ones and asks. Answer `none` only if yours really isn't there: it's then typed in as "not in the list", which makes ATF
+    check it by hand.
 - **⚠ Resolve a pending row**: only if a confirmation was missed. Check the eForms dashboard, then say whether it was
   filed.
 
 ### Checking approvals
 - **Check approvals on eForms**: read-only. After you log in (and press Enter) it lists your approved Form 1s, saves
-  each one's PDF to `out/approved/` (only new ones on later runs), reads the serial, caliber and overall length (or
-  barrel/overall length for SBRs/SBSs/AOWs) from each, and reports your suppressors: matching your records, differing
+  each one's PDF to `out/approved/` (only new ones on later runs), reads the serial, caliber and lengths from each, and
+  reports your suppressors: matching your records, differing
   (caliber/length), approved but not in your records, and filed but not approved yet. Everything else you've had
   approved on a Form 1 (SBR, SBS, AOW, destructive device, machinegun) goes into a separate list (`data/sbrs.csv`:
   type, caliber or gauge, model, barrel and overall length, approval date); a form whose type can't be read gets a
   warning instead of being recorded. Approvals are recorded in your inventory, and it offers to add approved suppressors
-  that aren't in it yet (e.g. ones you filed before using this tool). Once an SBR/SBS/AOW you queued is approved, it
-  leaves the queue and joins the SBR list. A suppressor with no filed date (filed before this tool) gets the date you
+  that aren't in it yet (e.g. ones you filed before using this tool). Once an SBR, SBS or AOW you
+  filed is approved, it moves from your inventory to that separate list. A suppressor with no filed date (filed before this tool) gets the date you
   signed it, item 9 of the approval; a recorded filed date is never changed.
 - **Forms still in process:** Check approvals also reads your submitted/in process Form 1s, so a form you finished by
   hand on eForms is found by serial (suppressors, and SBRs and other items in your queue). A queued one is offered to
@@ -333,16 +308,16 @@ finished yourself (from an 80% receiver or similar) aren't yet supported; file t
   first; each becomes a new application. Only the current filing counts: once a serial is filed again, its old
   disapproved form is ignored. Forms **returned for correction** are only reported (open them in eForms).
   Don't delete rows from `inventory.xlsx` or `out/submissions.csv` to re-file: the first is an export and the second
-  a log, so neither changes your inventory.
+  a log, so neither changes your inventory. **This covers suppressors only:** for an SBR, SBS or AOW, look on eForms
+  yourself, then use Re-file.
 
 ### Your inventory
-- **Inventory**: every queued item (suppressors and SBRs/SBSs/AOWs) in serial order (A1, A2 … A10) with type (for
-  SBRs/etc.), caliber or gauge, length, status (queued, filed, approved, disapproved), filed date, approval date, how
-  many days ATF took (or has taken so far), and a ⚠ for approvals with conditions. For suppressors, the inventory also
-  shows whether it's built (with its design). Below the table: the median and average wait of the last 12 months'
-  approvals. **Show another view** filters by Approved / In progress / Queued / Built / Approved, not built, or shows
-  your other approved items (SBRs if that's all you have; "Other NFA items" if you have a mix of SBRs, SBSs, AOWs, or
-  other types). From there you can also open any approved Form 1 PDF and **export to Excel** (`out/inventory_<date>.xlsx`,
+- **Inventory**: every suppressor in serial order (A1, A2 … A10) with caliber, length, status (queued, filed,
+  approved, disapproved), filed date, approval date, how many days ATF took (or has taken so far), a ⚠ for approvals with
+  conditions, and a ✔ if it's built. SBRs, SBSs and AOWs you've queued or filed are listed too, tagged with their type.
+  Below the table: the median and average wait of the last 12 months' approvals. **Show another view** filters by
+  Approved / In progress / Queued / Built / Approved, not built, or shows your other approved items with their type, model
+  and barrel length (called SBRs if that's all you have, Other NFA items if you have a mix). From there you can also open any approved Form 1 PDF and **export to Excel** (`out/inventory_<date>.xlsx`,
   with a sheet for those items). The home screen shows a one-line summary.
 
 ### Builds
@@ -365,9 +340,10 @@ the helper shows a QR code, you scan it with your phone's camera (on the same Wi
 
 - Search by typing a serial's digits on the number pad (`83` finds A083), or switch to letters (ABC) to search by
   design; filter (All, Built, Not built, Waiting, Queued, and SBRs or Other NFA); open one to see its details and its approval PDF.
-- **For suppressors:** switch **Built** on or off with its design, for walking through your safes and bags.
-- **For SBRs/SBSs/AOWs:** no Built switch (only suppressors track builds). The page shows the type, model, barrel and
-  overall length. These items are counted separately in the inventory totals and tagged "SBR", "SBS", or "AOW" in the list.
+- Switch **Built** on or off with its design, for walking through your safes and bags. That switch is the only thing
+  the page can change, and only for approved suppressors.
+- SBRs, SBSs and AOWs show their type, model, barrel and overall length, and are counted separately. They have no Built
+  switch: builds are tracked for suppressors only.
 - It works **only while you leave it open**: press Enter in the helper and the link stops working. Each time, the
   link carries a new key, so an old link or a photo of the QR code is no use later.
 - It comes from your computer over your home Wi-Fi; nothing goes to the internet. If the phone can't connect, allow
@@ -396,10 +372,10 @@ optional [inventory server](#optional-an-inventory-server) does.)
 - The plain command line is still underneath: `./atf fill-form1 --help` (Windows: `.\atf.cmd fill-form1 --help`).
 
 ## Your records and where they live
-`data/suppressors.csv` is your inventory, one row per queued or filed item (suppressor, SBR, SBS, or AOW): type (blank
-for suppressors), caliber or gauge, serial, overall length, barrel length (for SBRs/etc.), status, application number,
-filed date, approval date, eForm ID, control number, any approval conditions, and whether it's built (with its design,
-for suppressors only). The app keeps it up to date; you can also open it in Excel (close it again before filing).
+`data/suppressors.csv` is your inventory, one row per suppressor: caliber, serial, overall length, status, application
+number, filed date, approval date, eForm ID, control number, any approval conditions, and whether it's built (with its
+design). An SBR, SBS or AOW you've queued or filed has a row there too, with its type, manufacturer, model and barrel
+length, until it's approved; approved ones are in `data/sbrs.csv`. The app keeps it up to date; you can also open it in Excel (close it again before filing).
 `out/submissions.csv` is a log of every filing. `out/approved/` holds your approved Form 1 PDFs, and `out/cleo/` the
 CLEO copies and the packets (`CLEO packet <date> <time>.pdf`).
 

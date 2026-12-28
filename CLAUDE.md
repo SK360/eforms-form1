@@ -1,6 +1,6 @@
-# ATF eForms Form 1 automation (suppressors, filed by a trust or an individual)
+# ATF eForms Form 1 automation (suppressors, SBRs, SBSs and AOWs, filed by a trust or an individual)
 
-Fills and submits ATF Form 1s in the eForms portal (https://eforms.atf.gov) for suppressors made by the user's trust
+Fills and submits ATF Form 1s in the eForms portal (https://eforms.atf.gov) for suppressors, and SBRs/SBSs/AOWs made from an existing receiver, made by the user's trust
 (stamping the 5320.23 Responsible Person Questionnaire required with each submission) or by the user as an individual. Run `./atf` (menu,
 `src/ui.py`); the engine and plain CLI is `src/atf.py`. Python 3.9+ (developed on 3.14), Playwright, PyMuPDF, PyYAML,
 rich + questionary. Built interactively 2026-10-08/09. Personal status for a given checkout is in `CLAUDE.local.md`
@@ -677,11 +677,13 @@ prints steps without a browser. `--capture` records screens after the automated 
   of a real batch (`file_rows` with `cleo`) worked live 2026-11-16. Not yet live: an individual's submitted PDF (assumed to carry the
   same "CLEO Copy" pages).
 - **SBR / SBS / AOW filing (branch `sbr-research`, 2026-11-19)**: a tester (PR #5) ran one through to the PIN on
-  2026-11-24 (af44fdf) and submitted it by hand; a second went through as a practice run. Model pick: no exact match =
+  2026-11-24 (af44fdf) and submitted it by hand; a second went through as a practice run. A user's SBR filed with the
+  released tool was approved (issue #19, 2026-12); no SBS or AOW, and no SBR with its own documents, reported yet. Known
+  gap: `not_approved_report` skips other NFA types, so a disapproved SBR isn't noticed (README says so). Model pick: no exact match =
   closest entries (`_close_models`, difflib on the tail after the maker's name) + number / another spelling / "none"
   (typed in as not listed) / q; Enter alone never falls back to not listed. see "Other NFA items" above and
   docs/sbr-research.md. Popups mapped live on a throwaway draft; the verify page's barrel-length id is assumed
-  (`#barrelLength`): the first practice run must confirm it (Capture portal pages). Local inventory only.
+  (`#barrelLength`): the first practice run must confirm it (Capture portal pages). Works with the inventory server since 1.7.0.
 - Windows: filing proven live by multiple testers (user confirmed 2026-10-27), and install/launcher/tests run on
   GitHub's Windows runners. Ctrl-C logout is tested by simulating the interrupt, not by a real console Ctrl-C on Windows.
 - Bulk edit of queued rows ("Several at once", PR #15, 1.7.3), small things left from review: (1) the prompt

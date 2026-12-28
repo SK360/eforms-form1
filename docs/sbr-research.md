@@ -1,6 +1,6 @@
 # Filing SBRs (and other Form 1 types): research
 
-Status: research (branch `sbr-research`). The firearm popups were mapped live on 2026-11-19 with a throwaway draft
+Status: the research behind SBR/SBS/AOW filing, released in v1.7.0; how it works now is in the README and CLAUDE.md. The firearm popups were mapped live on 2026-11-19 with a throwaway draft
 (test serial, never submitted); see "Live mapping" below. The 5320.23 approach chosen: **stamp more fields** (option B).
 
 ## What changes compared to a suppressor
